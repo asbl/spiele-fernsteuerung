@@ -1,0 +1,169 @@
+{
+  "titel": "Das verschwundene Licht — Abenteuer-Quiz Klasse 5",
+  "hinweis": "Handgeschriebene Fragen. Zusaetzlich erzeugt server.py automatisch Varianten (GENERATOREN in server.py), damit der Vorrat nicht vorhersehbar wird. Felder: frage, optionen (4), richtig (Index 0-3), loesung_wert (zum automatisierten Pruefen), stufe (1-3), zeit (Sekunden), tipp, story.",
+  "themen": {
+    "grundrechenarten": {
+      "label": "Grundrechenarten",
+      "fragen": [
+        { "frage": "36 Steine wiegen je 25 kg. Wie schwer ist die Ladung insgesamt?",
+          "optionen": ["800", "900", "1000", "860"], "richtig": 1, "loesung_wert": "900",
+          "stufe": 2, "zeit": 20,
+          "tipp": "25 · 36 = 25 · 4 · 9 = 100 · 9.",
+          "story": "Hält die Brücke mit einer Tragkraft von 950 kg?" },
+        { "frage": "1200 : 40 = ?",
+          "optionen": ["30", "25", "300", "40"], "richtig": 0, "loesung_wert": "30",
+          "stufe": 1, "zeit": 20, "tipp": "1200 : 4 = 300, dann : 10.",
+          "story": "So viele Kisten passen auf den Wagen." },
+        { "frage": "456 + 389 = ?",
+          "optionen": ["835", "855", "845", "945"], "richtig": 2, "loesung_wert": "845",
+          "stufe": 1, "zeit": 20, "tipp": "Stellenweise: 400+300, 50+80, 6+9.",
+          "story": "So viele Einwohner hat das Nachbardorf dazugewonnen." },
+        { "frage": "Ein Paket kostet 24 €. Wie viel muss die Expedition für 15 Pakete bezahlen?",
+          "optionen": ["340 €", "380 €", "360 €", "300 €"], "richtig": 2, "loesung_wert": "360 €",
+          "stufe": 1, "zeit": 25, "tipp": "24 · 15 = 24 · 10 + 24 · 5.",
+          "story": "Der Proviant für die Brücke." },
+        { "frage": "900 − 257 = ?",
+          "optionen": ["643", "633", "653", "743"], "richtig": 0, "loesung_wert": "643",
+          "stufe": 1, "zeit": 20, "tipp": "900 − 200 = 700, dann − 57.",
+          "story": "So viel bleibt vom Schatz der Burg übrig." },
+        { "frage": "8 · □ = 640 — welche Zahl fehlt?",
+          "optionen": ["80", "64", "800", "8"], "richtig": 0, "loesung_wert": "80",
+          "stufe": 2, "zeit": 20, "tipp": "Umkehraufgabe: 640 : 8.",
+          "story": "So viele Steine passen in 8 Reihen." },
+        { "frage": "Vergleiche: 125 · 8 ___ 1000",
+          "optionen": ["=", "<", ">", "geht nicht"], "richtig": 0, "loesung_wert": "=",
+          "stufe": 2, "zeit": 20, "tipp": "125 · 8 = 125 · 4 · 2 = 500 · 2.",
+          "story": "Schafft der Aufzug die Ladung von 1000 kg?" },
+        { "frage": "Tom behauptet: 48 : 6 = 9. Welches Ergebnis stimmt?",
+          "optionen": ["8", "9", "7", "6"], "richtig": 0, "loesung_wert": "8",
+          "stufe": 1, "zeit": 20, "tipp": "6 · 8 = 48 — prüfe mit der Umkehraufgabe.",
+          "story": "Tom hat beim Teilen einen Fehler gemacht." }
+      ]
+    },
+    "potenzen": {
+      "label": "Potenzen",
+      "fragen": [
+        { "frage": "2 · 2 · 2 · 2 · 2 = ?",
+          "optionen": ["16", "32", "25", "64"], "richtig": 1, "loesung_wert": "32",
+          "stufe": 1, "zeit": 20, "tipp": "Zähle die Faktoren: fünf Zweien.",
+          "story": "So viel Energie liefert der Kristall in Stufe 5." },
+        { "frage": "Eine quadratische Bodenplatte hat 5 m Seitenlänge. Wie viel m² Fläche hat sie?",
+          "optionen": ["10", "20", "25", "55"], "richtig": 2, "loesung_wert": "25",
+          "stufe": 1, "zeit": 15, "tipp": "5 · 5",
+          "story": "Im Burghof wird der Boden neu gelegt." },
+        { "frage": "10⁴ als normale Zahl geschrieben = ?",
+          "optionen": ["1000", "10000", "100000", "400"], "richtig": 1, "loesung_wert": "10000",
+          "stufe": 1, "zeit": 15, "tipp": "10² = 100 — jede Stufe hängt eine Null an.",
+          "story": "So viele Millimeter sind 10 Meter." },
+        { "frage": "2⁵ · 2³ = ?",
+          "optionen": ["64", "128", "256", "512"], "richtig": 2, "loesung_wert": "256",
+          "stufe": 3, "zeit": 25, "tipp": "Gleiche Basis: Hochzahlen addieren.",
+          "story": "Zwei Kristalle verstärken sich gegenseitig." },
+        { "frage": "Jeder Raum führt zu drei neuen Räumen. Wie viele Räume erreichst du nach vier Verzweigungen?",
+          "optionen": ["12", "27", "64", "81"], "richtig": 3, "loesung_wert": "81",
+          "stufe": 3, "zeit": 25, "tipp": "3 · 3 · 3 · 3 — die Hochzahl zählt die Faktoren.",
+          "story": "Im Turm der Burg verzweigt sich jeder Gang." },
+        { "frage": "2 hoch □ = 64 — welche Hochzahl fehlt?",
+          "optionen": ["6", "8", "4", "32"], "richtig": 0, "loesung_wert": "6",
+          "stufe": 2, "zeit": 20, "tipp": "2, 4, 8, 16, 32, 64 — der 6. Wert.",
+          "story": "Welchen Exponenten braucht der Kristall für 64?" },
+        { "frage": "Schreibe als Potenz: 5 · 5 · 5 = ?",
+          "optionen": ["5³", "125", "3⁵", "15"], "richtig": 0, "loesung_wert": "5³",
+          "stufe": 2, "zeit": 20, "tipp": "Grundzahl 5, Hochzahl = Anzahl der Faktoren.",
+          "story": "Drei gleiche Schlüsselanhänger passen in eine Schachtel-Reihe." },
+        { "frage": "Was ist größer: 2⁵ oder 5²?",
+          "optionen": ["2⁵", "5²", "beide gleich", "keine Ahnung"], "richtig": 0, "loesung_wert": "2⁵",
+          "stufe": 2, "zeit": 20, "tipp": "Rechne beide aus: 2⁵ und 5².",
+          "story": "Zwei Kristalle — welcher leuchtet heller?" }
+      ]
+    },
+    "rechengesetze": {
+      "label": "Rechengesetze",
+      "fragen": [
+        { "frage": "3 + 4 · 5 = ?",
+          "optionen": ["35", "23", "47", "32"], "richtig": 1, "loesung_wert": "23",
+          "stufe": 2, "zeit": 20, "tipp": "Punkt vor Strich: erst 4 · 5.",
+          "story": "Am Zahlenschloss drehen sich die Zahnräder." },
+        { "frage": "(12 − 5) · 3 = ?",
+          "optionen": ["21", "51", "26", "31"], "richtig": 0, "loesung_wert": "21",
+          "stufe": 2, "zeit": 20, "tipp": "Klammer zuerst: 12 − 5 = 7.",
+          "story": "7 Steine in jeder von 3 Reihen." },
+        { "frage": "8 · 17 = 8 · 10 + 8 · ?",
+          "optionen": ["17", "80", "7", "170"], "richtig": 2, "loesung_wert": "7",
+          "stufe": 3, "zeit": 25, "tipp": "10 + ? = 17",
+          "story": "Der Händler zerlegt 8 · 17 geschickt." },
+        { "frage": "6 · (10 + 4) = ?",
+          "optionen": ["64", "104", "84", "74"], "richtig": 2, "loesung_wert": "84",
+          "stufe": 2, "zeit": 20, "tipp": "Klammer zuerst oder ausmultiplizieren.",
+          "story": "6 Kisten mit je 14 Flaschen." },
+        { "frage": "45 : 9 + 36 : 9 = ?",
+          "optionen": ["9", "1", "81", "5"], "richtig": 0, "loesung_wert": "9",
+          "stufe": 3, "zeit": 25, "tipp": "Ausklammern: (45 + 36) : 9.",
+          "story": "Zwei Körbe werden gleichmäßig auf 9 Kinder verteilt." },
+        { "frage": "7 + (3 + 5) darf umgeformt werden zu:",
+          "optionen": ["(7 + 3) + 5", "7 + (5 − 3)", "(7 − 3) + 5", "7 · (3 + 5)"], "richtig": 0, "loesung_wert": "(7 + 3) + 5",
+          "stufe": 2, "zeit": 20, "tipp": "Assoziativgesetz: Klammern dürfen wandern, wenn nur + gerechnet wird.",
+          "story": "Beim Zählen der Schätze hilft das geschickte Klammern-Setzen." },
+        { "frage": "(4 · 5) · 2 = 4 · ?",
+          "optionen": ["10", "40", "8", "2"], "richtig": 0, "loesung_wert": "10",
+          "stufe": 2, "zeit": 20, "tipp": "Assoziativgesetz der Multiplikation.",
+          "story": "4er-Bündel werden zu zweit weitergezählt." },
+        { "frage": "6 · 13 lässt sich umformen zu:",
+          "optionen": ["6·10 + 6·3", "6·10 + 3", "(6 + 10)·3", "6·13·2"], "richtig": 0, "loesung_wert": "6·10 + 6·3",
+          "stufe": 3, "zeit": 25, "tipp": "Distributivgesetz: eine Zahl wird aufgeteilt.",
+          "story": "Der Brückenwächter rechnet die Steine in Bündeln." }
+      ]
+    }
+  },
+  "geschichte": {
+    "start": "burg",
+    "schluessel_gesamt": 3,
+    "titel": "Das verschwundene Licht",
+    "knoten": {
+      "burg": {
+        "typ": "wahl",
+        "text": "Vor euch liegt die verlassene Burg. Das Tor ist verschlossen — dahinter liegt das verschwundene Licht. Zwei Wege führen hinein. Wohin geht die Klasse?",
+        "wahl": [
+          { "label": "Über die alte Brücke", "ziel": "bruecke" },
+          { "label": "Durch den dunklen Wald", "ziel": "wald" }
+        ]
+      },
+      "bruecke": {
+        "typ": "frage", "thema": "grundrechenarten", "schluessel": true,
+        "label": "Über die alte Brücke",
+        "text": "Die alte Brücke ist morsch. Nur wer die Steine richtig zählt, darf hinüber.",
+        "erfolg_text": "Die Brücke hält! Ihr erhaltet den ersten Schlüssel.",
+        "umweg_text": "Die Brücke wackelt! Ein verborgener Steg führt weiter — aber erst nach einer weiteren Aufgabe.",
+        "next": "tor"
+      },
+      "wald": {
+        "typ": "frage", "thema": "potenzen", "schluessel": true,
+        "label": "Durch den dunklen Wald",
+        "text": "Im Wald leuchten seltsame Kristalle. Ihre Kraft folgt einer Regel: 2, 4, 8, 16, 32, …",
+        "erfolg_text": "Der Kristall schenkt euch den zweiten Schlüssel!",
+        "umweg_text": "Der Kristall flackert — ihr entschlüsselt die Regel an einem zweiten Beispiel.",
+        "next": "tor"
+      },
+      "tor": {
+        "typ": "wahl_pfade",
+        "text": "Am Burgtor: Welche Wege sind noch unbegangen? Oder wendet ihr euch direkt dem Zahlenschloss zu?",
+        "pfade": ["bruecke", "wald"],
+        "ziel_schloss": "schloss",
+        "label_schloss": "Zum Zahlenschloss",
+        "label_schloss_abkuerzung": "Zum Zahlenschloss (Abkürzung — ohne die Schlüssel der offenen Wege)"
+      },
+      "schloss": {
+        "typ": "frage", "thema": "rechengesetze", "schluessel": true,
+        "label": "Zum Zahlenschloss",
+        "text": "Das Zahlenschloss hat vier Zahnräder. Nur wer die Rechengesetze kennt, öffnet es.",
+        "erfolg_text": "Klick! Das Schloss springt auf — das Licht ist frei!",
+        "umweg_text": "Das Schloss klemmt. Ein zweiter Versuch mit einer anderen Aufgabe.",
+        "next": "finale"
+      },
+      "finale": {
+        "typ": "ende",
+        "text": "Gemeinsam habt ihr die Burg befreit: alle drei Schlüssel glühen am Tor, und das Licht ist wieder da. Geschafft!"
+      }
+    }
+  }
+}

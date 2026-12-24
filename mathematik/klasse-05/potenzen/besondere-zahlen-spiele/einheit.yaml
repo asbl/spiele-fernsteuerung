@@ -1,0 +1,24 @@
+titel: Spiele zu den besonderen Zahlen
+thema: Arithmetik / Potenzen
+tags:
+- mathematik
+- klasse-05
+- potenzen
+- Spiel
+- 26/27
+kurzbeschreibung: Vier dynamische Spiele zur Forscherstunde Besondere Zahlen —
+  Zahlen-Bingo (bingo.html, dazu Bingo-Blatt ab_bingo.qmd), Wer bin ich?
+  (wer-bin-ich.html), Sortier-Spiel (sortierspiel.html), MatheMemory (mathe-memory.html) und
+  Turnier-Anzeige (turnier-scoreboard.html); alle als eigenständige HTML-Dateien, offline im
+  Browser startbar, auch für Classroom geeignet. Alle Gruppen können simultan spielen
+  (Turnier-Plan: klassenspiel-plan.md).
+  Welche Zahlenfamilien abgefragt werden (Zweierpotenzen, Quadratzahlen, Dreieck-, Rechteckzahlen,
+  Andere), ist am Startbildschirm einstellbar. Turnier-Plan für den Einsatz mit mehreren
+  Kleingruppen: klassenspiel-plan.md.
+einsatz:
+- datum: '2026-12-18'
+  notiz: Letzte Stunde vor den Weihnachtsferien; baut auf der Forscherstunde
+    Besondere Zahlen auf. Kein neues Thema, kaum Vorbereitung.
+kompetenzen:
+- id: potenzen-schreiben-berechnen
+  stufe: geübt

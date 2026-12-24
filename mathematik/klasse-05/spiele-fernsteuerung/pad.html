@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<!-- tags: [mathematik, klasse-05, Spiel, 26/27] -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mitmach-Steuerung (Klasse 5)</title>
+<style>
+  :root { --bg:#111827; --panel:#1f2937; --ink:#f9fafb; --line:#4b5563; --accent:#2563eb; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink);
+         min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:14px; }
+  .hidden { display:none !important; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px;
+           width:100%; max-width:560px; text-align:center; margin-top:10px; }
+  h1 { font-size:1.35rem; margin:4px 0; }
+  input { font:inherit; font-size:1.1rem; font-weight:700; padding:12px; border-radius:12px; text-align:center;
+          border:2px solid var(--line); background:#374151; color:#f9fafb; width:100%; margin-top:8px; }
+  button { font:inherit; cursor:pointer; border:none; border-radius:14px; color:#fff; }
+  #btn-los { width:100%; padding:16px; font-size:1.3rem; font-weight:900; background:var(--accent); margin-top:12px; }
+  #btn-zufall { width:100%; padding:10px; font-weight:700; background:#374151; margin-top:8px; }
+  #knoepfe { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  #knoepfe button { padding:22px 10px; font-size:1.2rem; font-weight:900; min-height:84px; }
+  #knoepfe button:active { filter:brightness(1.4); transform:scale(.97); }
+  #knoepfe button:disabled { opacity:.4; }
+  .c-a { background:#dc2626; } .c-b { background:#16a34a; } .c-c { background:#2563eb; } .c-d { background:#d97706; }
+  .c-weiter { background:#2563eb; } .c-zurueck { background:#4b5563; } .c-buzz { background:#dc2626; animation:puls 1s infinite; }
+  .c-neutral { background:#374151; }
+  @keyframes puls { 50% { filter:brightness(1.35); } }
+  #status { margin-top:12px; color:#fbbf24; font-size:1.05rem; font-weight:700; min-height:1.5em; }
+  #zustand { margin-top:10px; font-size:1.05rem; text-align:left; }
+  #zustand .hinweis { font-size:1.2rem; font-weight:800; background:#312e81; border-radius:12px; padding:12px; margin:8px 0; }
+  #zustand .zahl { font-size:3rem; font-weight:900; text-align:center; margin:8px 0; }
+  #zustand table { border-collapse:collapse; width:100%; }
+  #zustand td { border-bottom:1px solid var(--line); padding:4px 6px; }
+  #grid16 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px; }
+  #grid16 button { aspect-ratio:3/4; font-size:.95rem; font-weight:800; background:#2563eb; padding:4px; }
+  #grid16 button.offen { background:#eef2ff; color:#1f2937; }
+  #grid16 button.gefunden { background:#16a34a; }
+  #kopf { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; width:100%; max-width:560px;
+          font-weight:700; color:#9ca3af; }
+  #kopf b { color:#f9fafb; }
+  #kein-server button { padding:12px 20px; font-weight:800; background:var(--accent); margin-top:10px; }
+</style>
+</head>
+<body>
+
+<div id="kopf" class="hidden"><span id="kopf-spiel"></span><span id="kopf-name"></span><span id="kopf-punkte"></span></div>
+
+<div id="gate" class="panel hidden">
+  <h1 id="gate-titel">Mitmachen</h1>
+  <input id="name" type="text" maxlength="24" placeholder="Pseudonym (kein echter Name)">
+  <button id="btn-zufall">Zufälligen Namen würfeln</button>
+  <input id="code" type="text" inputmode="numeric" maxlength="6" placeholder="Beitrittscode (4–6-stellig)">
+  <button id="btn-los">Los geht's</button>
+  <p id="gate-hinweis" style="color:#9ca3af;font-size:.9rem;margin-top:10px"></p>
+</div>
+
+<div id="pad" class="panel hidden">
+  <div id="knoepfe"></div>
+  <div id="grid16" class="hidden"></div>
+  <div id="zustand"></div>
+  <div id="status"></div>
+</div>
+
+<div id="kein-server" class="panel hidden">
+  <h1>Kein Server gefunden</h1>
+  <p>Adresse des Fernsteuer-Servers eintragen (z. B. <b>http://192.168.137.1:8000</b>) — steht auf der Beamer-Anzeige.</p>
+  <input id="server-url" type="text" placeholder="http://<PC-IP>:8000">
+  <button id="btn-verbinden">Verbinden</button>
+</div>
+
+<!--__FERN_BEGIN__-->
+<script>
+/* Gemeinsame Backend-, Admin- und Fernsteuer-Logik fuer alle Klassenspiele.
+ *
+ * Diese Datei ist die EINZIGE Quelle. erzeugt.py injiziert sie in Hub, Quiz, Pad und
+ * alle fuenf Spiele (Markierungen __FERN_BEGIN__/__FERN_END__). Danach immer
+ * `python3 erzeugen.py` ausfuehren.
+ *
+ * Backend-Aufloesung: online nur eigene Origin; file:// zusaetzlich lokale HTTP-Backends.
+ * ?server= und localStorage werden vor Verwendung validiert und per /api/ping geprueft.
+ * Admin-Token: window.FERN_ADMIN, ?admin= (nur file://) oder #admin=... .
+ * Admin-Parameter werden vor dem ersten Netzaufruf aus der Adresszeile entfernt.
+ * Nur file:// nutzt Query-Admin fuer SSE, weil EventSource keine Header setzen kann.
+ */
+var Fern = (function () {
+  "use strict";
+  var KEY_SRV = "fern-server", KEY_CODE = "fern-code", KEY_ADMIN = "fern-admin";
+  function qs(n) { return new URLSearchParams(location.search).get(n); }
+  function fragment(n) { return new URLSearchParams(location.hash.replace(/^#/, "")).get(n); }
+  function saved(k) { try { return (localStorage.getItem(k) || "").trim(); } catch (e) { return ""; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function serverSpeichern(u) { if (serverErlaubt(u)) save(KEY_SRV, u); }
+  function codeSpeichern(c) { save(KEY_CODE, c); }
+  function basePath() { return window.FERN_BASE_PATH || ""; }
+  function url(pfad) { return basePath() + (pfad.charAt(0) === "/" ? pfad : "/" + pfad); }
+
+  function adminUrlBereinigen() {
+    try {
+      if (!window.history || !history.replaceState) return;
+      var params = new URLSearchParams(location.search);
+      params.delete("admin");
+      var query = params.toString();
+      history.replaceState(null, "", location.pathname + (query ? "?" + query : ""));
+    } catch (e) {}
+  }
+  var ADMIN_FRAGMENT = fragment("admin"), ADMIN_QUERY = qs("admin");
+  var ADMIN = window.FERN_ADMIN || (location.protocol === "file:" ? ADMIN_QUERY : "") ||
+    ADMIN_FRAGMENT || (location.protocol === "file:" ? saved(KEY_ADMIN) : "");
+  var CODE = window.FERN_CODE || qs("code") || saved(KEY_CODE) || "";
+  var OWNER = window.FERN_OWNER || qs("owner") || "";
+  if (ADMIN_FRAGMENT || ADMIN_QUERY) adminUrlBereinigen();
+  if (ADMIN_FRAGMENT && location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+
+  function setCode(code) { CODE = String(code || "").trim(); codeSpeichern(CODE); }
+  function setAdmin(admin) {
+    ADMIN = String(admin || "").trim();
+    if (location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+  }
+  function raum() { return qs("raum") || "klasse"; }
+
+  function serverErlaubt(u) {
+    try {
+      var ziel = new URL(String(u), location.href);
+      if (/^https?:$/.test(location.protocol)) {
+        return /^https?:$/.test(ziel.protocol) && ziel.origin === location.origin;
+      }
+      if (location.protocol === "file:" && ziel.protocol === "http:") {
+        var host = ziel.hostname.toLowerCase();
+        return host === "localhost" || host === "[::1]" || /\.local$/.test(host) ||
+          /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function ping(url) {
+    url = url.replace(/\/+$/, "");
+    if (!serverErlaubt(url)) return Promise.resolve(null);
+    var ctl = ("AbortController" in window) ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, 1500) : null;
+    return fetch(url + "/api/ping", { cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (t) clearTimeout(t); return (j && j.app === "spiele-fern") ? url : null; })
+      .catch(function () { if (t) clearTimeout(t); return null; });
+  }
+  function serverFinden() {
+    var kandidaten = [];
+    var p = (qs("server") || "").trim();
+    if (p) kandidaten.push(p);
+    var origin = /^https?:$/.test(location.protocol) ? location.origin + basePath() : null;
+    if (origin) kandidaten.push(origin);
+    var s = saved(KEY_SRV);
+    if (s) kandidaten.push(s);
+    function naechster(i) {
+      if (i >= kandidaten.length) return Promise.resolve(null);
+      return ping(kandidaten[i]).then(function (ok) {
+        if (ok) { serverSpeichern(ok); return ok; }
+        return naechster(i + 1);
+      });
+    }
+    return naechster(0);
+  }
+
+  function authHeaders() {
+    var h = {};
+    if (CODE) h["X-Code"] = CODE;
+    if (ADMIN) h["X-Admin"] = ADMIN;
+    if (OWNER) h["X-Owner"] = OWNER;
+    return h;
+  }
+  function get(server, pfad) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    return fetch(server + pfad, { headers: authHeaders(), cache: "no-store" })
+      .then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+  function post(server, pfad, obj) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    obj = obj || {};
+    if (CODE && !obj.code) obj.code = CODE;
+    var headers = authHeaders();
+    headers["Content-Type"] = "application/json";
+    return fetch(server + pfad, { method: "POST", headers: headers, body: JSON.stringify(obj) })
+      .catch(function () { return null; });
+  }
+  function adminSession(server) {
+    if (!serverErlaubt(server)) return Promise.resolve(false);
+    return post(server, "/api/admin/session", {}).then(function (r) {
+      return r ? r.json() : null;
+    }).then(function (j) {
+      var ok = !!(j && j.ok);
+      // Online reicht ab jetzt das HttpOnly-Cookie; Token nicht zusätzlich in jedem Header senden.
+      if (ok && location.protocol !== "file:") ADMIN = "";
+      return ok;
+    }).catch(function () { return false; });
+  }
+
+  function path(pfad, params) {
+    params = params || {};
+    if (CODE && !params.code) params.code = CODE;
+    if (OWNER && !params.owner) params.owner = OWNER;
+    var query = Object.keys(params).filter(function (k) {
+      return params[k] !== undefined && params[k] !== null && params[k] !== "";
+    }).map(function (k) {
+      return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
+    }).join("&");
+    return pfad + (query ? "?" + query : "");
+  }
+  function eventUrl(server, pfad, params) {
+    if (!serverErlaubt(server)) return "";
+    var ziel = server + path(pfad, params);
+    if (location.protocol === "file:" && ADMIN) {
+      ziel += (ziel.indexOf("?") >= 0 ? "&" : "?") + "admin=" + encodeURIComponent(ADMIN);
+    }
+    return ziel;
+  }
+
+  // Gamepad-Standardbelegung -> Aktionsnamen (ueberall gleich)
+  var GP = { 0: "a", 1: "b", 2: "c", 3: "d", 12: "hoch", 13: "runter", 14: "links", 15: "rechts", 9: "weiter", 8: "zurueck" };
+
+  function status(text) {
+    var el = document.getElementById("fern-status");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "fern-status";
+      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:99;background:rgba(17,24,39,.92);color:#f9fafb;font:600 .8rem system-ui,sans-serif;padding:6px 12px;border-radius:8px;pointer-events:none;max-width:46vw;";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function banner(text, farbe) {
+    var b = document.getElementById("fern-banner");
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "fern-banner";
+      b.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;color:#fff;font:900 clamp(1.2rem,5vw,2.2rem) system-ui,sans-serif;padding:14px 28px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;";
+      document.body.appendChild(b);
+    }
+    b.textContent = text;
+    b.style.background = farbe || "#16a34a";
+    b.style.display = "block";
+    clearTimeout(b._t);
+    b._t = setTimeout(function () { b.style.display = "none"; }, 4000);
+  }
+
+  function init(opts) {
+    var gpAlt = {};
+    // Controller wird IMMER initialisiert, auch ohne Serververbindung (Gamepad-API lokal)
+    setInterval(function () {
+      if (!navigator.getGamepads) return;
+      var pads = navigator.getGamepads();
+      for (var i = 0; i < pads.length; i++) {
+        var p = pads[i];
+        if (!p || !p.connected) continue;
+        for (var b = 0; b < p.buttons.length; b++) {
+          var akt = GP[b];
+          if (!akt) continue;
+          var key = i + ":" + b;
+          var ged = p.buttons[b].pressed;
+          if (ged && !gpAlt[key]) {
+            gpAlt[key] = true;
+            if (opts.onTaste) opts.onTaste(akt, "Controller");
+            status("Controller -> " + akt);
+          } else if (!ged) { delete gpAlt[key]; }
+        }
+      }
+    }, 50);
+
+    serverFinden().then(function (server) {
+      if (!server) return; // kein Backend erreichbar: lokal weiterspielen
+      adminSession(server).then(function (ok) {
+        if (!ok) { status("Admin-Anmeldung erforderlich"); return; }
+        var spiel = String(opts.spiel || "");
+        var rm = raum();
+        var es = new EventSource(eventUrl(server, "/api/fern/events", {
+          spiel: spiel, raum: rm, rolle: "bildschirm"
+        }));
+        es.onmessage = function (ev) { // Server sendet unbenannte Events -> onmessage
+          var d;
+          try { d = JSON.parse(ev.data); } catch (e) { return; }
+          if (d.art === "taste" && opts.onTaste) {
+            opts.onTaste(d.taste, d.name || "Handy");
+            status("Fern: " + (d.name || "?") + " -> " + d.taste);
+          } else if (d.art === "spieler") {
+            status("Fern aktiv · " + d.spieler.length + " Geraete: " + d.spieler.join(", "));
+          }
+        };
+        var letzter = null;
+        setInterval(function () {
+          if (!opts.gibZustand) return;
+          var z = opts.gibZustand();
+          if (!z) return;
+          var s = JSON.stringify(z);
+          if (s !== letzter) {
+            letzter = s;
+            post(server, "/api/fern/zustand", { spiel: spiel, raum: rm, zustand: z });
+          }
+        }, 700);
+        status("Fernsteuerung aktiv (" + spiel + ", Raum " + rm + ")");
+      });
+    });
+  }
+
+  return {
+    init: init, serverFinden: serverFinden, serverErlaubt: serverErlaubt, ping: ping, get: get, post: post,
+    adminSession: adminSession, path: path, eventUrl: eventUrl, url: url,
+    basePath: basePath, raum: raum, setCode: setCode, setAdmin: setAdmin,
+    serverSpeichern: serverSpeichern, codeSpeichern: codeSpeichern,
+    status: status, banner: banner, GP: GP,
+    get server() { return saved(KEY_SRV); }, get code() { return CODE; }, get admin() { return ADMIN; },
+    get owner() { return OWNER; }
+  };
+})();
+</script>
+<!--__FERN_END__-->
+<script>
+(function () {
+  "use strict";
+  var KEY_SRV = "fern-server", KEY_NAME = "fern-name", PID_PREFIX = "fern-pid-v2:";
+  function qs(n) { return new URLSearchParams(location.search).get(n); }
+  function saved(k) { try { return (localStorage.getItem(k) || "").trim(); } catch (e) { return ""; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var spiel = qs("spiel") || "quiz";
+  var raum = qs("raum") || "klasse";
+  var CODE = Fern.code;
+  var server = null, name = "", pid = "";
+  function identityKey() {
+    return PID_PREFIX + encodeURIComponent(server || "") + ":" + encodeURIComponent(raum) + ":" +
+      encodeURIComponent(spiel) + ":" + encodeURIComponent(name);
+  }
+  var zustand = null;
+  var letztePhase = "", letzteQid = -1;
+  var meineAntwort = -1, beantwortet = false, meineStimme = -1, tippGenutzt = false;
+  var letzterStatus = "";
+  var LETTER = ["A", "B", "C", "D"];
+  var ZUFALLS_NAMEN = ["Roter Fuchs", "Blaue Eule", "Grüner Drache", "Gelber Löwe", "Lila Panther",
+                       "Orange Bär", "Silber Wolf", "Goldene Ente", "Türkise Katze", "Rosa Flamingo"];
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function post(p, obj) {
+    obj = obj || {};
+    obj.raum = obj.raum || raum;
+    obj.pid = obj.pid || pid;
+    return Fern.post(server, p, obj).then(function (r) {
+      return r ? r.json() : { ok: false };
+    }).catch(function () { return { ok: false }; });
+  }
+  function status(text) { letzterStatus = text; $("status").textContent = text; }
+
+  // ------------------------------------------------------------ Quiz
+  function quizRender() {
+    var z = zustand;
+    if (!z) return;
+    if (z.phase !== letztePhase || z.qid !== letzteQid) {
+      letztePhase = z.phase; letzteQid = z.qid || 0;
+      beantwortet = false; meineAntwort = -1; meineStimme = -1; tippGenutzt = false;
+    }
+    var du = z.du;
+    $("kopf-punkte").textContent = du ? "Punkte: " + du.punkte : "";
+    var k = $("knoepfe"), zh = $("zustand");
+    $("grid16").classList.add("hidden");
+    if (z.phase === "lobby") {
+      k.innerHTML = ""; zh.innerHTML = "";
+      status("Warten auf den Start … (" + (z.spieler || []).length + " Geräte verbunden, Code " + (qs("code") || "—") + ")");
+    } else if (z.phase === "story") {
+      var kn = z.knoten || {};
+      zh.innerHTML = '<div class="hinweis">' + esc(kn.text || "") + "</div>";
+      k.innerHTML = "";
+      if (kn.wahl && kn.wahl.length) {
+        var gesamt = Math.max(1, (z.spieler || []).length);
+        kn.wahl.forEach(function (w, i) {
+          var b = document.createElement("button");
+          b.className = "c-" + LETTER[i % 4].toLowerCase();
+          b.innerHTML = (i + 1) + " — " + esc(w.label) + ' <small style="opacity:.8">(' + (w.stimmen || 0) + "/" + gesamt + ")</small>";
+          // Buttons bleiben aktiv: Stimme kann geaendert werden (Server entfernt alte Stimme)
+          b.addEventListener("click", function () {
+            post("/api/quiz/vote", { index: i }).then(function (d) {
+              if (d.ok) { meineStimme = i; status("Stimme abgegeben: " + (i + 1) + " — " + esc(w.label)); quizRender(); }
+              else status("Abstimmung nicht moeglich.");
+            });
+          });
+          k.appendChild(b);
+        });
+        if (meineStimme >= 0 && kn.wahl[meineStimme]) status("Deine Stimme: " + esc(kn.wahl[meineStimme].label) + " — warte auf die Klasse");
+      } else if (kn.typ === "frage") {
+        status(kn.umweg ? "Umweg! Zweite Aufgabe …" : "Gleich geht die Aufgabe los …");
+      } else if (kn.typ === "ende") {
+        status("Letzte Station erreicht — die Lehrkraft wertet aus …");  // Audit 2, Befund 7
+      }
+    } else if (z.phase === "question") {
+      zh.innerHTML = '<div class="hinweis">' + esc(z.frage.frage) + "</div>";
+      k.innerHTML = "";
+      z.frage.optionen.forEach(function (o, i) {
+        var b = document.createElement("button");
+        b.className = "c-" + LETTER[i].toLowerCase();
+        b.innerHTML = LETTER[i] + " — " + esc(o);
+        b.disabled = beantwortet;
+        b.addEventListener("click", function () {
+          post("/api/quiz/answer", { wahl: i, qid: z.qid }).then(function (d) {
+            if (d.ok) { beantwortet = true; meineAntwort = i; status("Antwort " + LETTER[i] + " abgegeben — " + z.beantwortet + "/" + (z.gesamt || 0) + " haben geantwortet"); quizRender(); }
+            else status("Zu spät oder schon abgegeben!");
+          });
+        });
+        k.appendChild(b);
+      });
+      var tipp = document.createElement("button");
+      tipp.className = "c-neutral";
+      tipp.style.gridColumn = "1 / -1";
+      tipp.textContent = tippGenutzt ? "Tipp angefordert: " + (z.frage.tipp || "") : "Tipp anzeigen (50 Punkte statt 100)";
+      tipp.disabled = tippGenutzt || beantwortet;
+      tipp.addEventListener("click", function () {
+        post("/api/quiz/hilfe", {}).then(function (d) {
+          if (!d.ok) { status("Tipp gerade nicht verfügbar."); return null; }
+          tippGenutzt = true;
+          return Fern.get(server, Fern.path("/api/quiz/state", { raum: raum, rolle: "pad", pid: pid }))
+            .then(function (aktuell) {
+              if (!aktuell || !aktuell.serverNow) { status("Tipp angefordert – er erscheint gleich."); return; }
+              zustand = aktuell;
+              quizRender();
+              status("Tipp: " + (aktuell.frage.tipp || ""));
+            });
+        });
+      });
+      k.appendChild(tipp);
+      if (beantwortet) status("Antwort " + LETTER[meineAntwort] + " abgegeben — " + z.beantwortet + "/" + (z.gesamt || 0) + " haben geantwortet");
+      else if (!letzterStatus || !/geantwortet|abgegeben/.test(letzterStatus)) status("Beantwortet: " + z.beantwortet + " / " + (z.gesamt || 0) + " — beeil dich!");
+    } else if (z.phase === "feedback") {
+      zh.innerHTML = '<div class="hinweis">' + esc(z.frage.frage) + "</div>";
+      k.innerHTML = "";
+      z.frage.optionen.forEach(function (o, i) {
+        var b = document.createElement("button");
+        b.className = (i === z.richtig) ? "c-b" : "c-neutral";
+        b.innerHTML = LETTER[i] + " — " + esc(o) + " (" + (z.anzahl[i] || 0) + ")";
+        b.disabled = true;
+        k.appendChild(b);
+      });
+      if (beantwortet && meineAntwort >= 0) {
+        status(meineAntwort === z.richtig ? "Richtig! " : "Leider falsch — richtig war " + LETTER[z.richtig] + ".");
+      } else {
+        status("Keine Antwort abgegeben — richtig war " + LETTER[z.richtig] + ".");
+      }
+    } else if (z.phase === "end") {
+      // Rangliste enthaelt bewusst keine pids (Audit 2, Befund 3) — eigene Zeile ueber den Namen markieren
+      var rl = (z.rangliste || []).map(function (e, i) {
+        return "<tr><td>" + (i + 1) + ".</td><td>" + esc(e.name) + (du && e.name === du.name ? " <b>(du)</b>" : "") + "</td><td>" + e.punkte + "</td></tr>";
+      }).join("");
+      zh.innerHTML = (z.erfolg ? "<b>Gemeinsam geschafft!</b> " : "<b>Nicht alle Schlüssel …</b> ") + "Schlüssel: " + z.schluessel + "/" + z.schluessel_gesamt +
+        (du ? " · Deine Punkte: <b>" + du.punkte + "</b>" : "") +
+        "<table>" + rl + "</table>";
+      k.innerHTML = "";
+      status("Spiel vorbei — danke fürs Mitmachen!");
+    }
+  }
+
+  // ------------------------------------------------------------ Fern-Spiele
+  var KONFIG = {
+    "bingo": {
+      titel: "Zahlen-Bingo",
+      knoepfe: [["Nächste Karte →", null], ["← Zurück", null], ["Lösung", null], ["BINGO!", "buzz"]],
+      readOnly: ["weiter", "zurueck", "a"], // nur Buzzer per Pad; Rest Lehrkraft/Controller
+      istGrid: false,
+      zustandHtml: function (z) {
+        if (!z || z.phase !== "spiel") return "";
+        return '<div class="hinweis">Karte ' + z.karte + " / " + z.gesamt + "<br>" + esc(z.hinweis || "") + "</div>" +
+          (z.gesehen && z.gesehen.length ? "<small>Bereits gesehen: " + z.gesehen.map(esc).join(", ") + "</small>" : "");
+      }
+    },
+    "wer-bin-ich": {
+      titel: "Wer bin ich?",
+      knoepfe: [["„Ich weiß es!“", "buzz"]],
+      readOnly: [],
+      istGrid: false,
+      zustandHtml: function (z) {
+        if (!z || z.phase !== "spiel") return "";
+        return "<div class='hinweis'>Runde " + z.runde + " / " + z.gesamt + " · Punkte: " + z.punkte + "</div>" +
+          (z.hinweise ? z.hinweise.map(function (t, i) { return t ? "<div>Hinweis " + (i + 1) + ": " + esc(t) + "</div>" : ""; }).join("") : "");
+      }
+    },
+    "sortierspiel": {
+      titel: "Zahlen-Sortierspiel",
+      knoepfe: null,
+      istGrid: false,
+      zustandHtml: function (z) {
+        if (!z || z.phase !== "spiel") return "";
+        return '<div class="zahl">' + esc(z.zahl) + "</div>" +
+          "Punkte: " + z.punkte + " · Leben: " + z.leben + " · Zahl " + z.index + "/" + z.gesamt +
+          (z.gewartet ? " · <b>warten …</b>" : "");
+      }
+    },
+    "memory": {
+      titel: "MatheMemory",
+      knoepfe: null,
+      istGrid: true,
+      zustandHtml: function (z) {
+        if (!z || z.phase !== "spiel") return "";
+        return "Züge: " + z.zuege + " · Paare: " + z.gefunden + " / " + z.gesamt;
+      }
+    },
+    "scoreboard": {
+      titel: "Turnier-Anzeige (nur Anzeige — Punkte gibt die Lehrkraft ein)",
+      knoepfe: [],
+      istGrid: false,
+      zustandHtml: function (z) {
+        if (!z || !z.namen) return "";
+        var rows = z.namen.map(function (n, i) {
+          var gesamt = (z.punkte[i] || []).reduce(function (a, b) { return a + b; }, 0);
+          return "<tr><td>" + esc(n) + (n === name ? " (du)" : "") + "</td><td>" + gesamt + "</td></tr>";
+        }).join("");
+        return (z.endstand ? "<b>Endstand!</b> " : "") + "Aktuelles Spiel: <b>" + esc((z.spielNamen || [])[z.aktuellesSpiel] || "") + "</b><table>" + rows + "</table>";
+      }
+    }
+  };
+
+  function fernKnoepfe(z) {
+    var k = $("knoepfe");
+    k.innerHTML = "";
+    var cfg = KONFIG[spiel];
+    if (!cfg) return;
+    var liste = cfg.knoepfe;
+    if (spiel === "sortierspiel" && z && z.koerbe) {
+      liste = z.koerbe.map(function (kb) { return [kb.name, "korb:" + kb.id]; });
+    }
+    (liste || []).forEach(function (kn) {
+      var b = document.createElement("button");
+      b.textContent = kn[0];
+      b.className = kn[1] === "buzz" ? "c-buzz" : "c-c";
+      if (spiel === "sortierspiel" && z && z.gewartet) b.disabled = true;
+      b.addEventListener("click", function () {
+        if (!kn[1]) return; // readOnly (Lehrkraft-only)
+        post("/api/fern/taste", { spiel: spiel, name: name, taste: kn[1] }).then(function (d) {
+          if (d.ok) status("Gesendet: " + kn[0]);
+          else status("Nicht erlaubt (nur Lehrkraft/Controller)");
+        });
+      });
+      k.appendChild(b);
+    });
+  }
+
+  function fernGrid(z) {
+    var g = $("grid16");
+    var cfg = KONFIG[spiel];
+    if (!cfg || !cfg.istGrid) { g.classList.add("hidden"); return; }
+    if (!z || !z.karten) { g.classList.add("hidden"); return; }
+    g.classList.remove("hidden");
+    g.innerHTML = "";
+    z.karten.forEach(function (karte, i) {
+      var b = document.createElement("button");
+      b.className = karte.zustand === "gefunden" ? "gefunden" : (karte.zustand === "offen" ? "offen" : "");
+      b.textContent = karte.zustand === "zu" ? "?" : karte.text; // verdeckte Inhalte kommen nicht aufs Handy
+      b.addEventListener("click", function () { post("/api/fern/taste", { spiel: spiel, name: name, taste: "karte:" + i }); });
+      g.appendChild(b);
+    });
+  }
+
+  var spielerListe = [];
+  function fernRender(z) {
+    zustand = z;
+    var cfg = KONFIG[spiel] || KONFIG["bingo"];
+    $("zustand").innerHTML = cfg.zustandHtml ? cfg.zustandHtml(z) : "";
+    fernKnoepfe(z);
+    fernGrid(z);
+  }
+
+  // ------------------------------------------------------------ Start
+  function start() {
+    $("kein-server").classList.add("hidden");
+    $("gate").classList.remove("hidden");
+    $("gate-titel").textContent = (KONFIG[spiel] ? KONFIG[spiel].titel : "Abenteuer-Quiz") + " — Raum „" + raum + "“";
+    $("name").value = saved(KEY_NAME);
+    $("code").value = CODE;
+    $("gate-hinweis").textContent = "Code steht auf der Beamer-Anzeige. Bitte ein Pseudonym statt des echten Namens verwenden; beides wird lokal gespeichert.";
+    $("btn-zufall").addEventListener("click", function () {
+      $("name").value = ZUFALLS_NAMEN[Math.floor(Math.random() * ZUFALLS_NAMEN.length)];
+    });
+    $("btn-los").addEventListener("click", function () {
+      name = $("name").value.trim().slice(0, 24) || ZUFALLS_NAMEN[Math.floor(Math.random() * ZUFALLS_NAMEN.length)];
+      CODE = $("code").value.trim().slice(0, 6);
+      if (!CODE) { $("gate-hinweis").textContent = "Bitte den 4-stelligen Beitrittscode eingeben."; return; }
+      Fern.setCode(CODE);
+      save(KEY_NAME, name);
+      post("/api/" + (spiel === "quiz" ? "quiz" : "fern") + "/hallo", {
+        spiel: spiel, name: name, pid: saved(identityKey()) || ""
+      }).then(function (d) {
+        if (!d.ok) {
+          $("gate-hinweis").textContent = "Beitritt abgelehnt: " +
+            (d.fehler || "Server nicht erreichbar oder Code ungültig.");
+          return;
+        }
+        pid = d.pid;
+        save(identityKey(), pid);
+        $("gate").classList.add("hidden");
+        $("pad").classList.remove("hidden");
+        $("kopf").classList.remove("hidden");
+        $("kopf-spiel").textContent = spiel === "quiz" ? "Abenteuer-Quiz" : (KONFIG[spiel] ? KONFIG[spiel].titel : spiel);
+        $("kopf-name").innerHTML = "<b>" + esc(name) + "</b>";
+        if (spiel === "quiz") {
+          var es = new EventSource(Fern.eventUrl(server, "/api/quiz/events", {
+            raum: raum, rolle: "pad", pid: pid
+          }));
+          es.onmessage = function (ev) { zustand = JSON.parse(ev.data); quizRender(); };
+          setInterval(function () {
+            Fern.get(server, Fern.path("/api/quiz/state", { raum: raum, rolle: "pad", pid: pid }))
+              .then(function (d) { if (d) { zustand = d; quizRender(); } });
+          }, 1500);
+          setInterval(function () { post("/api/quiz/hallo", { name: name, pid: pid }); }, 5000);
+          quizRender();
+        } else {
+          var es2 = new EventSource(Fern.eventUrl(server, "/api/fern/events", {
+            spiel: spiel, raum: raum, rolle: "pad"
+          }));
+          es2.onmessage = function (ev) {
+            var d = JSON.parse(ev.data);
+            if (d.art === "zustand") fernRender(d.zustand);
+            else if (d.art === "spieler") { spielerListe = d.spieler; status("verbunden · " + d.spieler.length + " Geräte"); }
+          };
+          setInterval(function () { post("/api/fern/hallo", { spiel: spiel, name: name, pid: pid }); }, 5000);
+          fernRender(zustand);
+        }
+      });
+    });
+  }
+
+  $("btn-verbinden").addEventListener("click", function () {
+    var u = $("server-url").value.trim();
+    if (!u) return;
+    Fern.serverSpeichern(u);
+    Fern.ping(u).then(function (ok) { if (ok) { server = ok; start(); } else alert("Kein Fernsteuer-Server unter " + u + " erreichbar."); });
+  });
+  $("server-url").value = saved(KEY_SRV);
+
+  Fern.serverFinden().then(function (s) {
+    if (s) { server = s; start(); }
+    else $("kein-server").classList.remove("hidden");
+  });
+})();
+</script>
+</body>
+</html>

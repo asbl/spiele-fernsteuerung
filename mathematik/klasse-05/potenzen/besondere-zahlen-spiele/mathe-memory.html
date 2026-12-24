@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<!-- tags: [mathematik, klasse-05, potenzen, Spiel, 26/27] -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MatheMemory — Besondere Zahlen (Klasse 5)</title>
+<style>
+  :root {
+    --bg: #111827; --panel: #1f2937; --ink: #f9fafb;
+    --accent: #2563eb; --ok: #16a34a; --bad: #dc2626;
+    --card: #374151; --card-border: #4b5563; --back: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--ink); min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; padding: 16px;
+  }
+  h1 { font-size: 1.6rem; margin: 8px 0; }
+  .screen {
+    background: var(--panel); border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.08);
+    padding: 24px; max-width: 760px; width: 100%; text-align: center;
+  }
+  .hidden { display: none; }
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 12px;
+    padding: 12px 22px; background: var(--accent); color: #fff; margin: 6px;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: #6b7280; }
+  fieldset {
+    border: 2px solid var(--card-border); border-radius: 12px; margin: 12px 0;
+    display: inline-block; text-align: left; padding: 10px 18px;
+  }
+  fieldset legend { font-weight: 700; padding: 0 6px; }
+  fieldset label { display: block; margin: 4px 0; font-size: 1.05rem; }
+  #warnung { color: var(--bad); font-weight: 700; min-height: 1.4em; }
+  .hud {
+    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    font-weight: 600; margin-bottom: 12px;
+  }
+  .hud span { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 12px; }
+  #aktive-familien { font-size: .95rem; color: #9ca3af; margin: 4px 0 10px; }
+  .memory-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  }
+  .karte {
+    aspect-ratio: 3 / 4; border-radius: 12px; border: 3px solid var(--card-border);
+    background: var(--back); color: #fff; font-size: 2rem; font-weight: 900;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; padding: 4px; user-select: none;
+  }
+  .karte .rueckseite { font-size: 1.8rem; opacity: .9; }
+  .karte .vorderseite { display: none; }
+  .karte .kat-label { font-size: .65rem; font-weight: 600; opacity: .8; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  .karte.aufgedeckt { background: var(--card); color: var(--ink); cursor: default; }
+  .karte.aufgedeckt .rueckseite { display: none; }
+  .karte.aufgedeckt .vorderseite { display: block; font-size: clamp(1rem, 4vw, 1.7rem); overflow-wrap: break-word; }
+  .karte.gefunden { background: #14532d; border-color: var(--ok); cursor: default; }
+  .hint { font-size: .9rem; color: #9ca3af; margin-top: 14px; }
+  @media (max-width: 520px) { .memory-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; } .karte { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+
+<div class="screen" id="start-screen">
+  <h1>MatheMemory</h1>
+  <p>Findet die Paare: eine Karte zeigt die <strong>Zahl</strong>, die andere ihre
+     <strong>Darstellung</strong> (z. B. Potenzschreibweise, Produkt oder Summe).</p>
+  <fieldset id="familien">
+    <legend>Welche Zahlenfamilien werden verwendet?</legend>
+    <label><input type="checkbox" data-kat="zweier" checked> Zweierpotenzen (1, 2, 4, 8, 16, …)</label>
+    <label><input type="checkbox" data-kat="quadrat" checked> Quadratzahlen (1, 4, 9, 16, 25, …)</label>
+    <label><input type="checkbox" data-kat="dreieck"> Dreieckzahlen (1, 3, 6, 10, 15, …)</label>
+    <label><input type="checkbox" data-kat="rechteck"> Rechteckzahlen (1·2, 2·3, 3·4, …)</label>
+    <label><input type="checkbox" data-kat="andere"> Andere Zahlen (keine Familie)</label>
+  </fieldset>
+  <p><label>Paare:
+    <select id="paare-anzahl" style="font:inherit;padding:4px;">
+      <option value="4">4 (8 Karten)</option>
+      <option value="6">6 (12 Karten)</option>
+      <option value="8" selected>8 (16 Karten)</option>
+      <option value="12">12 (24 Karten)</option>
+    </select></label></p>
+  <p class="hint">Zahlen von 2 bis 100 — die 1 lassen wir weg, weil sie zu allem passt.
+     Züge werden gezählt. „Andere Zahlen“ ist standardmäßig aus, damit alle Karten eindeutig sind.</p>
+  <div id="warnung"></div>
+  <button id="btn-start">Spiel starten</button>
+</div>
+
+<div class="screen hidden" id="game-screen">
+  <div class="hud">
+    <span id="hud-zuege">Züge: 0</span>
+    <span id="hud-paare">Paare: 0 / 8</span>
+  </div>
+  <div id="aktive-familien"></div>
+  <div class="memory-grid" id="grid"></div>
+  <div class="nav" style="margin-top:14px;">
+    <button class="secondary" id="btn-neu">Neu mischen</button>
+    <button class="secondary" id="btn-auswahl">Familien ändern</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="end-screen">
+  <h1>Geschafft!</h1>
+  <p id="end-text"></p>
+  <button id="btn-nochmal">Nochmal spielen</button>
+  <button class="secondary" id="btn-levels">Familien ändern</button>
+</div>
+
+<!--__FERN_BEGIN__-->
+<script>
+/* Gemeinsame Backend-, Admin- und Fernsteuer-Logik fuer alle Klassenspiele.
+ *
+ * Diese Datei ist die EINZIGE Quelle. erzeugt.py injiziert sie in Hub, Quiz, Pad und
+ * alle fuenf Spiele (Markierungen __FERN_BEGIN__/__FERN_END__). Danach immer
+ * `python3 erzeugen.py` ausfuehren.
+ *
+ * Backend-Aufloesung: online nur eigene Origin; file:// zusaetzlich lokale HTTP-Backends.
+ * ?server= und localStorage werden vor Verwendung validiert und per /api/ping geprueft.
+ * Admin-Token: window.FERN_ADMIN, ?admin= (nur file://) oder #admin=... .
+ * Admin-Parameter werden vor dem ersten Netzaufruf aus der Adresszeile entfernt.
+ * Nur file:// nutzt Query-Admin fuer SSE, weil EventSource keine Header setzen kann.
+ */
+var Fern = (function () {
+  "use strict";
+  var KEY_SRV = "fern-server", KEY_CODE = "fern-code", KEY_ADMIN = "fern-admin";
+  function qs(n) { return new URLSearchParams(location.search).get(n); }
+  function fragment(n) { return new URLSearchParams(location.hash.replace(/^#/, "")).get(n); }
+  function saved(k) { try { return (localStorage.getItem(k) || "").trim(); } catch (e) { return ""; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function serverSpeichern(u) { if (serverErlaubt(u)) save(KEY_SRV, u); }
+  function codeSpeichern(c) { save(KEY_CODE, c); }
+  function basePath() { return window.FERN_BASE_PATH || ""; }
+  function url(pfad) { return basePath() + (pfad.charAt(0) === "/" ? pfad : "/" + pfad); }
+
+  function adminUrlBereinigen() {
+    try {
+      if (!window.history || !history.replaceState) return;
+      var params = new URLSearchParams(location.search);
+      params.delete("admin");
+      var query = params.toString();
+      history.replaceState(null, "", location.pathname + (query ? "?" + query : ""));
+    } catch (e) {}
+  }
+  var ADMIN_FRAGMENT = fragment("admin"), ADMIN_QUERY = qs("admin");
+  var ADMIN = window.FERN_ADMIN || (location.protocol === "file:" ? ADMIN_QUERY : "") ||
+    ADMIN_FRAGMENT || (location.protocol === "file:" ? saved(KEY_ADMIN) : "");
+  var CODE = window.FERN_CODE || qs("code") || saved(KEY_CODE) || "";
+  var OWNER = window.FERN_OWNER || qs("owner") || "";
+  if (ADMIN_FRAGMENT || ADMIN_QUERY) adminUrlBereinigen();
+  if (ADMIN_FRAGMENT && location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+
+  function setCode(code) { CODE = String(code || "").trim(); codeSpeichern(CODE); }
+  function setAdmin(admin) {
+    ADMIN = String(admin || "").trim();
+    if (location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+  }
+  function raum() { return qs("raum") || "klasse"; }
+
+  function serverErlaubt(u) {
+    try {
+      var ziel = new URL(String(u), location.href);
+      if (/^https?:$/.test(location.protocol)) {
+        return /^https?:$/.test(ziel.protocol) && ziel.origin === location.origin;
+      }
+      if (location.protocol === "file:" && ziel.protocol === "http:") {
+        var host = ziel.hostname.toLowerCase();
+        return host === "localhost" || host === "[::1]" || /\.local$/.test(host) ||
+          /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function ping(url) {
+    url = url.replace(/\/+$/, "");
+    if (!serverErlaubt(url)) return Promise.resolve(null);
+    var ctl = ("AbortController" in window) ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, 1500) : null;
+    return fetch(url + "/api/ping", { cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (t) clearTimeout(t); return (j && j.app === "spiele-fern") ? url : null; })
+      .catch(function () { if (t) clearTimeout(t); return null; });
+  }
+  function serverFinden() {
+    var kandidaten = [];
+    var p = (qs("server") || "").trim();
+    if (p) kandidaten.push(p);
+    var origin = /^https?:$/.test(location.protocol) ? location.origin + basePath() : null;
+    if (origin) kandidaten.push(origin);
+    var s = saved(KEY_SRV);
+    if (s) kandidaten.push(s);
+    function naechster(i) {
+      if (i >= kandidaten.length) return Promise.resolve(null);
+      return ping(kandidaten[i]).then(function (ok) {
+        if (ok) { serverSpeichern(ok); return ok; }
+        return naechster(i + 1);
+      });
+    }
+    return naechster(0);
+  }
+
+  function authHeaders() {
+    var h = {};
+    if (CODE) h["X-Code"] = CODE;
+    if (ADMIN) h["X-Admin"] = ADMIN;
+    if (OWNER) h["X-Owner"] = OWNER;
+    return h;
+  }
+  function get(server, pfad) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    return fetch(server + pfad, { headers: authHeaders(), cache: "no-store" })
+      .then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+  function post(server, pfad, obj) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    obj = obj || {};
+    if (CODE && !obj.code) obj.code = CODE;
+    var headers = authHeaders();
+    headers["Content-Type"] = "application/json";
+    return fetch(server + pfad, { method: "POST", headers: headers, body: JSON.stringify(obj) })
+      .catch(function () { return null; });
+  }
+  function adminSession(server) {
+    if (!serverErlaubt(server)) return Promise.resolve(false);
+    return post(server, "/api/admin/session", {}).then(function (r) {
+      return r ? r.json() : null;
+    }).then(function (j) {
+      var ok = !!(j && j.ok);
+      // Online reicht ab jetzt das HttpOnly-Cookie; Token nicht zusätzlich in jedem Header senden.
+      if (ok && location.protocol !== "file:") ADMIN = "";
+      return ok;
+    }).catch(function () { return false; });
+  }
+
+  function path(pfad, params) {
+    params = params || {};
+    if (CODE && !params.code) params.code = CODE;
+    if (OWNER && !params.owner) params.owner = OWNER;
+    var query = Object.keys(params).filter(function (k) {
+      return params[k] !== undefined && params[k] !== null && params[k] !== "";
+    }).map(function (k) {
+      return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
+    }).join("&");
+    return pfad + (query ? "?" + query : "");
+  }
+  function eventUrl(server, pfad, params) {
+    if (!serverErlaubt(server)) return "";
+    var ziel = server + path(pfad, params);
+    if (location.protocol === "file:" && ADMIN) {
+      ziel += (ziel.indexOf("?") >= 0 ? "&" : "?") + "admin=" + encodeURIComponent(ADMIN);
+    }
+    return ziel;
+  }
+
+  // Gamepad-Standardbelegung -> Aktionsnamen (ueberall gleich)
+  var GP = { 0: "a", 1: "b", 2: "c", 3: "d", 12: "hoch", 13: "runter", 14: "links", 15: "rechts", 9: "weiter", 8: "zurueck" };
+
+  function status(text) {
+    var el = document.getElementById("fern-status");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "fern-status";
+      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:99;background:rgba(17,24,39,.92);color:#f9fafb;font:600 .8rem system-ui,sans-serif;padding:6px 12px;border-radius:8px;pointer-events:none;max-width:46vw;";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function banner(text, farbe) {
+    var b = document.getElementById("fern-banner");
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "fern-banner";
+      b.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;color:#fff;font:900 clamp(1.2rem,5vw,2.2rem) system-ui,sans-serif;padding:14px 28px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;";
+      document.body.appendChild(b);
+    }
+    b.textContent = text;
+    b.style.background = farbe || "#16a34a";
+    b.style.display = "block";
+    clearTimeout(b._t);
+    b._t = setTimeout(function () { b.style.display = "none"; }, 4000);
+  }
+
+  function init(opts) {
+    var gpAlt = {};
+    // Controller wird IMMER initialisiert, auch ohne Serververbindung (Gamepad-API lokal)
+    setInterval(function () {
+      if (!navigator.getGamepads) return;
+      var pads = navigator.getGamepads();
+      for (var i = 0; i < pads.length; i++) {
+        var p = pads[i];
+        if (!p || !p.connected) continue;
+        for (var b = 0; b < p.buttons.length; b++) {
+          var akt = GP[b];
+          if (!akt) continue;
+          var key = i + ":" + b;
+          var ged = p.buttons[b].pressed;
+          if (ged && !gpAlt[key]) {
+            gpAlt[key] = true;
+            if (opts.onTaste) opts.onTaste(akt, "Controller");
+            status("Controller -> " + akt);
+          } else if (!ged) { delete gpAlt[key]; }
+        }
+      }
+    }, 50);
+
+    serverFinden().then(function (server) {
+      if (!server) return; // kein Backend erreichbar: lokal weiterspielen
+      adminSession(server).then(function (ok) {
+        if (!ok) { status("Admin-Anmeldung erforderlich"); return; }
+        var spiel = String(opts.spiel || "");
+        var rm = raum();
+        var es = new EventSource(eventUrl(server, "/api/fern/events", {
+          spiel: spiel, raum: rm, rolle: "bildschirm"
+        }));
+        es.onmessage = function (ev) { // Server sendet unbenannte Events -> onmessage
+          var d;
+          try { d = JSON.parse(ev.data); } catch (e) { return; }
+          if (d.art === "taste" && opts.onTaste) {
+            opts.onTaste(d.taste, d.name || "Handy");
+            status("Fern: " + (d.name || "?") + " -> " + d.taste);
+          } else if (d.art === "spieler") {
+            status("Fern aktiv · " + d.spieler.length + " Geraete: " + d.spieler.join(", "));
+          }
+        };
+        var letzter = null;
+        setInterval(function () {
+          if (!opts.gibZustand) return;
+          var z = opts.gibZustand();
+          if (!z) return;
+          var s = JSON.stringify(z);
+          if (s !== letzter) {
+            letzter = s;
+            post(server, "/api/fern/zustand", { spiel: spiel, raum: rm, zustand: z });
+          }
+        }, 700);
+        status("Fernsteuerung aktiv (" + spiel + ", Raum " + rm + ")");
+      });
+    });
+  }
+
+  return {
+    init: init, serverFinden: serverFinden, serverErlaubt: serverErlaubt, ping: ping, get: get, post: post,
+    adminSession: adminSession, path: path, eventUrl: eventUrl, url: url,
+    basePath: basePath, raum: raum, setCode: setCode, setAdmin: setAdmin,
+    serverSpeichern: serverSpeichern, codeSpeichern: codeSpeichern,
+    status: status, banner: banner, GP: GP,
+    get server() { return saved(KEY_SRV); }, get code() { return CODE; }, get admin() { return ADMIN; },
+    get owner() { return OWNER; }
+  };
+})();
+</script>
+<!--__FERN_END__-->
+
+<script>
+(function () {
+  "use strict";
+
+  var KAT_NAMEN = {
+    zweier: "Zweierpotenzen", quadrat: "Quadratzahlen", dreieck: "Dreieckzahlen",
+    rechteck: "Rechteckzahlen", andere: "Andere Zahlen"
+  };
+  var HOCH = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function hochzahl(n) { return String(n).split("").map(function (z) { return HOCH[z]; }).join(""); }
+
+  function istZweierpotenz(n) { return n >= 1 && (n & (n - 1)) === 0; }
+  function istQuadrat(n) { var s = Math.round(Math.sqrt(n)); return s * s === n; }
+  function istDreieck(n) { var k = Math.round((Math.sqrt(8 * n + 1) - 1) / 2); return k >= 1 && k * (k + 1) / 2 === n; }
+  function istRechteck(n) { var k = Math.round((Math.sqrt(4 * n + 1) - 1) / 2); return k >= 1 && k * (k + 1) === n; }
+
+  // Darstellung der Zahl auf der zweiten Karte
+  function darstellung(n, kat) {
+    if (kat === "zweier") return "2" + hochzahl(Math.round(Math.log2(n)));
+    if (kat === "quadrat") return Math.round(Math.sqrt(n)) + "²";
+    if (kat === "dreieck") {
+      var k = Math.round((Math.sqrt(8 * n + 1) - 1) / 2);
+      return k <= 4 ? "1+…+" + k : "1+2+…+" + k;
+    }
+    if (kat === "rechteck") {
+      var r = Math.round((Math.sqrt(4 * n + 1) - 1) / 2);
+      return r + "·" + (r + 1);
+    }
+    // eindeutige Darstellung auch für „andere“ Zahlen (sonst gäbe es doppelte Kartenaufschriften)
+    return (n + 7) + " − 7";
+  }
+
+  function familieVon(n, aktiv) {
+    if (aktiv.zweier && istZweierpotenz(n)) return "zweier";
+    if (aktiv.quadrat && istQuadrat(n)) return "quadrat";
+    if (aktiv.dreieck && istDreieck(n)) return "dreieck";
+    if (aktiv.rechteck && istRechteck(n)) return "rechteck";
+    return "andere";
+  }
+
+  function paareBauen(aktiv, anzahl) {
+    // pro ausgewählter Familie Kandidaten sammeln, dann abwechselnd ziehen
+    var katReihenfolge = ["zweier", "quadrat", "dreieck", "rechteck", "andere"].filter(function (k) { return aktiv[k]; });
+    if (katReihenfolge.length === 0) return [];
+    var pools = {};
+    katReihenfolge.forEach(function (k) {
+      pools[k] = [];
+      for (var n = 2; n <= 100; n++) {
+        if (familieVon(n, aktiv) === k) pools[k].push(n);
+      }
+    });
+    var gewaehlt = [];
+    var idx = 0;
+    while (gewaehlt.length < anzahl) {
+      var k = katReihenfolge[idx % katReihenfolge.length];
+      idx++;
+      var pool = pools[k];
+      if (pool.length === 0) {
+        if (katReihenfolge.every(function (kk) { return pools[kk].length === 0; })) break;
+        continue;
+      }
+      var n = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      if (gewaehlt.indexOf(n) === -1) gewaehlt.push(n);
+      if (idx > 1000) break; // Sicherheitsnetz
+    }
+    return gewaehlt.map(function (n) {
+      var kat = familieVon(n, aktiv);
+      return { zahl: n, kat: kat, dar: darstellung(n, kat) };
+    });
+  }
+
+  function mischen(arr) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  var zustand = null;
+  var screenStart = document.getElementById("start-screen");
+  var screenGame = document.getElementById("game-screen");
+  var screenEnd = document.getElementById("end-screen");
+
+  function zeigen(el) {
+    [screenStart, screenGame, screenEnd].forEach(function (s) { s.classList.add("hidden"); });
+    el.classList.remove("hidden");
+  }
+
+  function ausgewaehlte() {
+    var s = {};
+    var boxes = document.querySelectorAll("#familien input[type=checkbox]");
+    for (var i = 0; i < boxes.length; i++) s[boxes[i].dataset.kat] = boxes[i].checked;
+    return s;
+  }
+
+  function starten() {
+    var aktiv = ausgewaehlte();
+    if (!aktiv.zweier && !aktiv.quadrat && !aktiv.dreieck && !aktiv.rechteck && !aktiv.andere) {
+      document.getElementById("warnung").textContent = "Bitte mindestens eine Familie auswählen.";
+      return;
+    }
+    var paare = paareBauen(aktiv, parseInt(document.getElementById("paare-anzahl").value, 10) || 8);
+    if (paare.length < 4) {
+      document.getElementById("warnung").textContent =
+        "Zu wenige passende Zahlen für diese Auswahl — bitte mehr Familien auswählen.";
+      return;
+    }
+    var namen = Object.keys(aktiv).filter(function (k) { return aktiv[k]; }).map(function (k) { return KAT_NAMEN[k]; });
+    document.getElementById("aktive-familien").textContent = "Aktive Familien: " + namen.join(", ");
+
+    // Karten bauen: pro Paar eine Zahlen- und eine Darstellungskarte
+    var karten = [];
+    paare.forEach(function (p, i) {
+      karten.push({ paar: i, zahl: p.zahl, kat: p.kat, dar: p.dar, text: String(p.zahl), art: "zahl" });
+      karten.push({ paar: i, zahl: p.zahl, kat: p.kat, dar: p.dar, text: p.dar, art: "dar" });
+    });
+    karten = mischen(karten);
+
+    zustand = { karten: karten, offen: [], gefunden: 0, zuege: 0, gesperrt: false, gesamt: paare.length };
+
+    var grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    karten.forEach(function (k, i) {
+      var el = document.createElement("button");
+      el.className = "karte";
+      el.innerHTML = '<span class="rueckseite">?</span><span class="vorderseite">' + k.text +
+        '</span><span class="kat-label vorderseite">' + (KAT_NAMEN[k.kat] || k.kat) + "</span>";
+      el.addEventListener("click", function () { karteKlicken(el, k); });
+      grid.appendChild(el);
+      k.el = el;
+    });
+    hud();
+    zeigen(screenGame);
+  }
+
+  function hud() {
+    document.getElementById("hud-zuege").textContent = "Züge: " + zustand.zuege;
+    document.getElementById("hud-paare").textContent = "Paare: " + zustand.gefunden + " / " + zustand.gesamt;
+  }
+
+  function karteKlicken(el, k) {
+    if (!zustand || zustand.gesperrt) return;
+    if (el.classList.contains("aufgedeckt") || el.classList.contains("gefunden")) return;
+    if (zustand.offen.length >= 2) return;
+    el.classList.add("aufgedeckt");
+    zustand.offen.push({ el: el, karte: k });
+    if (zustand.offen.length === 2) {
+      zustand.zuege++;
+      hud();
+      var a = zustand.offen[0], b = zustand.offen[1];
+      if (a.karte.paar === b.karte.paar) {
+        zustand.gefunden++;
+        a.el.classList.add("gefunden");
+        b.el.classList.add("gefunden");
+        zustand.offen = [];
+        hud();
+        if (zustand.gefunden === zustand.gesamt) {
+          document.getElementById("end-text").textContent =
+            "Alle " + zustand.gesamt + " Paare gefunden in " + zustand.zuege + " Zügen.";
+          zeigen(screenEnd);
+        }
+      } else {
+        zustand.gesperrt = true;
+        setTimeout(function () {
+          a.el.classList.remove("aufgedeckt");
+          b.el.classList.remove("aufgedeckt");
+          zustand.offen = [];
+          zustand.gesperrt = false;
+        }, 900);
+      }
+    }
+  }
+
+  document.getElementById("btn-start").addEventListener("click", starten);
+  document.getElementById("btn-neu").addEventListener("click", starten);
+  document.getElementById("btn-nochmal").addEventListener("click", starten);
+  document.getElementById("btn-auswahl").addEventListener("click", function () { zeigen(screenStart); });
+  document.getElementById("btn-levels").addEventListener("click", function () { zeigen(screenStart); });
+
+  // Fernsteuerung: Handys (pad?spiel=memory, eigenes Kartenfeld) + Bluetooth-Controller
+  // (Steuerkreuz bewegt den Cursor im Raster, A/Start deckt die markierte Karte auf)
+  var fernCursor = 0;
+  function cursorZeigen() {
+    if (!zustand) return;
+    var n = zustand.karten.length;
+    fernCursor = ((fernCursor % n) + n) % n;
+    zustand.karten.forEach(function (k, i) {
+      if (k.el) k.el.style.outline = (i === fernCursor && !screenGame.classList.contains("hidden")) ? "4px solid #f59e0b" : "";
+    });
+  }
+  Fern.init({
+    spiel: "memory",
+    gibZustand: function () {
+      if (!zustand) return { phase: "start" };
+      return {
+        phase: screenGame.classList.contains("hidden") ? "ende" : "spiel",
+        karten: zustand.karten.map(function (k) {
+          var st = k.el.classList.contains("gefunden") ? "gefunden" : (k.el.classList.contains("aufgedeckt") ? "offen" : "zu");
+          return { text: st === "zu" ? null : (st === "gefunden" ? k.zahl + " = " + k.dar : k.text),
+                   kat: KAT_NAMEN[k.kat] || k.kat, zustand: st };
+        }),
+        zuege: zustand.zuege, gefunden: zustand.gefunden, gesamt: zustand.gesamt
+      };
+    },
+    onTaste: function (t) {
+      if (screenGame.classList.contains("hidden") || !zustand) return;
+      var n = zustand.karten.length;
+      if (t.indexOf("karte:") === 0) {
+        var i = parseInt(t.slice(6), 10);
+        var k = zustand.karten[i];
+        if (k && k.el) karteKlicken(k.el, k);
+        return;
+      }
+      if (t === "links") fernCursor = (fernCursor + n - 1) % n;
+      else if (t === "rechts") fernCursor = (fernCursor + 1) % n;
+      else if (t === "hoch") fernCursor = (fernCursor + n - 4) % n;
+      else if (t === "runter") fernCursor = (fernCursor + 4) % n;
+      else if (t === "a" || t === "weiter") {
+        var kk = zustand.karten[fernCursor];
+        if (kk && kk.el) karteKlicken(kk.el, kk);
+      }
+      cursorZeigen();
+    }
+  });
+})();
+</script>
+</body>
+</html>

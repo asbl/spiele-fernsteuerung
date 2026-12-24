@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<!-- tags: [mathematik, klasse-05, Spiel, 26/27] -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lehrer-Konsole — Mathe-Klassenspiele (Klasse 5)</title>
+<style>
+  :root { --bg:#111827; --panel:#1f2937; --ink:#f9fafb; --accent:#2563eb; --line:#4b5563; --ok:#16a34a; --gold:#f59e0b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink);
+         min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:24px; }
+  h1 { font-size:1.6rem; margin:6px 0 2px; }
+  h2 { font-size:1.05rem; margin:0 0 8px; color:#9ca3af; text-transform:uppercase; letter-spacing:.06em; }
+  .sub { color:#9ca3af; margin-bottom:16px; max-width:820px; text-align:center; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 20px;
+         max-width:820px; width:100%; margin-bottom:14px; }
+  .beitritt { display:flex; gap:24px; flex-wrap:wrap; align-items:center; justify-content:center; }
+  .beitritt .code { font-size:3rem; font-weight:900; color:#6ee7b7; letter-spacing:.3em; }
+  .beitritt .url { font-size:1.15rem; font-weight:800; color:var(--gold); overflow-wrap:anywhere; }
+  fieldset { border:2px solid var(--line); border-radius:12px; margin:8px 0; text-align:left; padding:8px 16px; }
+  fieldset label { display:inline-block; margin:4px 14px 4px 0; font-size:1rem; }
+  input[type=text] { font:inherit; padding:8px 12px; border-radius:8px; border:2px solid var(--line);
+                     background:#374151; color:#f9fafb; }
+  button { font:inherit; font-weight:800; cursor:pointer; border:none; border-radius:10px;
+           padding:10px 18px; background:var(--accent); color:#fff; margin:4px 4px 0 0; }
+  button.zweit { background:#374151; }
+  button.ok { background:var(--ok); }
+  #verbindung { min-height:1.4em; margin-top:8px; font-weight:700; }
+  #geraete { font-size:.95rem; color:#9ca3af; margin-top:8px; white-space:pre-line; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; max-width:820px; width:100%; }
+  .karte { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .karte h3 { margin:0 0 6px; font-size:1.05rem; }
+  .karte a.btn { display:block; text-align:center; text-decoration:none; background:var(--accent); color:#fff;
+                 font-weight:700; border-radius:10px; padding:9px 12px; margin:5px 0; font-size:.95rem; }
+  .karte a.btn.handy { background:#065f46; }
+  code { background:#374151; border-radius:6px; padding:2px 8px; }
+</style>
+</head>
+<body>
+<h1>Lehrer-Konsole — Mathe-Klassenspiele</h1>
+<p class="sub">Beamer-PC: diese Seite. Handys: Beitrittscode + Pad-Adresse unten. Alle Spiele laufen auch
+ohne Server lokal; Bluetooth-Controller am Beamer-PC wird automatisch erkannt.</p>
+
+<div class="box">
+  <h2>Beitritt für die Handys</h2>
+  <div class="beitritt">
+    <div>Code<br><span class="code" id="code">····</span></div>
+    <div>Pad-Adresse<br><span class="url" id="pad-url"></span></div>
+  </div>
+</div>
+
+<div class="box">
+  <h2>Abenteuer starten (Klassenmodus)</h2>
+  <fieldset><legend>Raum (Klasse = „klasse“, Gruppenmodus: eigener Raumname pro Gruppe)</legend>
+    <input type="text" id="set-raum" value="klasse" size="14">
+  </fieldset>
+  <fieldset id="set-themen"><legend>Themen</legend></fieldset>
+  <fieldset><legend>Schwierigkeit</legend>
+    <label><input type="checkbox" class="set-stufe" value="1" checked> Stufe 1 (Einstieg)</label>
+    <label><input type="checkbox" class="set-stufe" value="2" checked> Stufe 2 (Training)</label>
+    <label><input type="checkbox" class="set-stufe" value="3" checked> Stufe 3 (Herausforderung)</label>
+  </fieldset>
+  <fieldset><legend>Zeitdruck</legend>
+    <label><input type="checkbox" id="set-zeitdruck" checked> Countdown + Zeitbonus (max. 20) — aus = ohne Zeitlimit</label>
+  </fieldset>
+  <div style="margin-top:10px">
+    <button id="btn-test">Verbindung testen</button>
+    <button id="btn-start" class="ok">Abenteuer starten</button>
+    <a class="btn" style="display:inline-block;text-decoration:none;background:#2563eb;color:#fff;border-radius:10px;padding:10px 18px;font-weight:800" id="link-quiz" href="quiz">Quiz am Beamer öffnen</a>
+  </div>
+  <div id="verbindung"></div>
+  <div id="geraete"></div>
+</div>
+
+<div class="box">
+  <h2>Einzelspiele (Beamer + Handy-Steuerung)</h2>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!--__FERN_BEGIN__-->
+<script>
+/* Gemeinsame Backend-, Admin- und Fernsteuer-Logik fuer alle Klassenspiele.
+ *
+ * Diese Datei ist die EINZIGE Quelle. erzeugt.py injiziert sie in Hub, Quiz, Pad und
+ * alle fuenf Spiele (Markierungen __FERN_BEGIN__/__FERN_END__). Danach immer
+ * `python3 erzeugen.py` ausfuehren.
+ *
+ * Backend-Aufloesung: online nur eigene Origin; file:// zusaetzlich lokale HTTP-Backends.
+ * ?server= und localStorage werden vor Verwendung validiert und per /api/ping geprueft.
+ * Admin-Token: window.FERN_ADMIN, ?admin= (nur file://) oder #admin=... .
+ * Admin-Parameter werden vor dem ersten Netzaufruf aus der Adresszeile entfernt.
+ * Nur file:// nutzt Query-Admin fuer SSE, weil EventSource keine Header setzen kann.
+ */
+var Fern = (function () {
+  "use strict";
+  var KEY_SRV = "fern-server", KEY_CODE = "fern-code", KEY_ADMIN = "fern-admin";
+  function qs(n) { return new URLSearchParams(location.search).get(n); }
+  function fragment(n) { return new URLSearchParams(location.hash.replace(/^#/, "")).get(n); }
+  function saved(k) { try { return (localStorage.getItem(k) || "").trim(); } catch (e) { return ""; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function serverSpeichern(u) { if (serverErlaubt(u)) save(KEY_SRV, u); }
+  function codeSpeichern(c) { save(KEY_CODE, c); }
+  function basePath() { return window.FERN_BASE_PATH || ""; }
+  function url(pfad) { return basePath() + (pfad.charAt(0) === "/" ? pfad : "/" + pfad); }
+
+  function adminUrlBereinigen() {
+    try {
+      if (!window.history || !history.replaceState) return;
+      var params = new URLSearchParams(location.search);
+      params.delete("admin");
+      var query = params.toString();
+      history.replaceState(null, "", location.pathname + (query ? "?" + query : ""));
+    } catch (e) {}
+  }
+  var ADMIN_FRAGMENT = fragment("admin"), ADMIN_QUERY = qs("admin");
+  var ADMIN = window.FERN_ADMIN || (location.protocol === "file:" ? ADMIN_QUERY : "") ||
+    ADMIN_FRAGMENT || (location.protocol === "file:" ? saved(KEY_ADMIN) : "");
+  var CODE = window.FERN_CODE || qs("code") || saved(KEY_CODE) || "";
+  var OWNER = window.FERN_OWNER || qs("owner") || "";
+  if (ADMIN_FRAGMENT || ADMIN_QUERY) adminUrlBereinigen();
+  if (ADMIN_FRAGMENT && location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+
+  function setCode(code) { CODE = String(code || "").trim(); codeSpeichern(CODE); }
+  function setAdmin(admin) {
+    ADMIN = String(admin || "").trim();
+    if (location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+  }
+  function raum() { return qs("raum") || "klasse"; }
+
+  function serverErlaubt(u) {
+    try {
+      var ziel = new URL(String(u), location.href);
+      if (/^https?:$/.test(location.protocol)) {
+        return /^https?:$/.test(ziel.protocol) && ziel.origin === location.origin;
+      }
+      if (location.protocol === "file:" && ziel.protocol === "http:") {
+        var host = ziel.hostname.toLowerCase();
+        return host === "localhost" || host === "[::1]" || /\.local$/.test(host) ||
+          /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function ping(url) {
+    url = url.replace(/\/+$/, "");
+    if (!serverErlaubt(url)) return Promise.resolve(null);
+    var ctl = ("AbortController" in window) ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, 1500) : null;
+    return fetch(url + "/api/ping", { cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (t) clearTimeout(t); return (j && j.app === "spiele-fern") ? url : null; })
+      .catch(function () { if (t) clearTimeout(t); return null; });
+  }
+  function serverFinden() {
+    var kandidaten = [];
+    var p = (qs("server") || "").trim();
+    if (p) kandidaten.push(p);
+    var origin = /^https?:$/.test(location.protocol) ? location.origin + basePath() : null;
+    if (origin) kandidaten.push(origin);
+    var s = saved(KEY_SRV);
+    if (s) kandidaten.push(s);
+    function naechster(i) {
+      if (i >= kandidaten.length) return Promise.resolve(null);
+      return ping(kandidaten[i]).then(function (ok) {
+        if (ok) { serverSpeichern(ok); return ok; }
+        return naechster(i + 1);
+      });
+    }
+    return naechster(0);
+  }
+
+  function authHeaders() {
+    var h = {};
+    if (CODE) h["X-Code"] = CODE;
+    if (ADMIN) h["X-Admin"] = ADMIN;
+    if (OWNER) h["X-Owner"] = OWNER;
+    return h;
+  }
+  function get(server, pfad) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    return fetch(server + pfad, { headers: authHeaders(), cache: "no-store" })
+      .then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+  function post(server, pfad, obj) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    obj = obj || {};
+    if (CODE && !obj.code) obj.code = CODE;
+    var headers = authHeaders();
+    headers["Content-Type"] = "application/json";
+    return fetch(server + pfad, { method: "POST", headers: headers, body: JSON.stringify(obj) })
+      .catch(function () { return null; });
+  }
+  function adminSession(server) {
+    if (!serverErlaubt(server)) return Promise.resolve(false);
+    return post(server, "/api/admin/session", {}).then(function (r) {
+      return r ? r.json() : null;
+    }).then(function (j) {
+      var ok = !!(j && j.ok);
+      // Online reicht ab jetzt das HttpOnly-Cookie; Token nicht zusätzlich in jedem Header senden.
+      if (ok && location.protocol !== "file:") ADMIN = "";
+      return ok;
+    }).catch(function () { return false; });
+  }
+
+  function path(pfad, params) {
+    params = params || {};
+    if (CODE && !params.code) params.code = CODE;
+    if (OWNER && !params.owner) params.owner = OWNER;
+    var query = Object.keys(params).filter(function (k) {
+      return params[k] !== undefined && params[k] !== null && params[k] !== "";
+    }).map(function (k) {
+      return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
+    }).join("&");
+    return pfad + (query ? "?" + query : "");
+  }
+  function eventUrl(server, pfad, params) {
+    if (!serverErlaubt(server)) return "";
+    var ziel = server + path(pfad, params);
+    if (location.protocol === "file:" && ADMIN) {
+      ziel += (ziel.indexOf("?") >= 0 ? "&" : "?") + "admin=" + encodeURIComponent(ADMIN);
+    }
+    return ziel;
+  }
+
+  // Gamepad-Standardbelegung -> Aktionsnamen (ueberall gleich)
+  var GP = { 0: "a", 1: "b", 2: "c", 3: "d", 12: "hoch", 13: "runter", 14: "links", 15: "rechts", 9: "weiter", 8: "zurueck" };
+
+  function status(text) {
+    var el = document.getElementById("fern-status");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "fern-status";
+      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:99;background:rgba(17,24,39,.92);color:#f9fafb;font:600 .8rem system-ui,sans-serif;padding:6px 12px;border-radius:8px;pointer-events:none;max-width:46vw;";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function banner(text, farbe) {
+    var b = document.getElementById("fern-banner");
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "fern-banner";
+      b.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;color:#fff;font:900 clamp(1.2rem,5vw,2.2rem) system-ui,sans-serif;padding:14px 28px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;";
+      document.body.appendChild(b);
+    }
+    b.textContent = text;
+    b.style.background = farbe || "#16a34a";
+    b.style.display = "block";
+    clearTimeout(b._t);
+    b._t = setTimeout(function () { b.style.display = "none"; }, 4000);
+  }
+
+  function init(opts) {
+    var gpAlt = {};
+    // Controller wird IMMER initialisiert, auch ohne Serververbindung (Gamepad-API lokal)
+    setInterval(function () {
+      if (!navigator.getGamepads) return;
+      var pads = navigator.getGamepads();
+      for (var i = 0; i < pads.length; i++) {
+        var p = pads[i];
+        if (!p || !p.connected) continue;
+        for (var b = 0; b < p.buttons.length; b++) {
+          var akt = GP[b];
+          if (!akt) continue;
+          var key = i + ":" + b;
+          var ged = p.buttons[b].pressed;
+          if (ged && !gpAlt[key]) {
+            gpAlt[key] = true;
+            if (opts.onTaste) opts.onTaste(akt, "Controller");
+            status("Controller -> " + akt);
+          } else if (!ged) { delete gpAlt[key]; }
+        }
+      }
+    }, 50);
+
+    serverFinden().then(function (server) {
+      if (!server) return; // kein Backend erreichbar: lokal weiterspielen
+      adminSession(server).then(function (ok) {
+        if (!ok) { status("Admin-Anmeldung erforderlich"); return; }
+        var spiel = String(opts.spiel || "");
+        var rm = raum();
+        var es = new EventSource(eventUrl(server, "/api/fern/events", {
+          spiel: spiel, raum: rm, rolle: "bildschirm"
+        }));
+        es.onmessage = function (ev) { // Server sendet unbenannte Events -> onmessage
+          var d;
+          try { d = JSON.parse(ev.data); } catch (e) { return; }
+          if (d.art === "taste" && opts.onTaste) {
+            opts.onTaste(d.taste, d.name || "Handy");
+            status("Fern: " + (d.name || "?") + " -> " + d.taste);
+          } else if (d.art === "spieler") {
+            status("Fern aktiv · " + d.spieler.length + " Geraete: " + d.spieler.join(", "));
+          }
+        };
+        var letzter = null;
+        setInterval(function () {
+          if (!opts.gibZustand) return;
+          var z = opts.gibZustand();
+          if (!z) return;
+          var s = JSON.stringify(z);
+          if (s !== letzter) {
+            letzter = s;
+            post(server, "/api/fern/zustand", { spiel: spiel, raum: rm, zustand: z });
+          }
+        }, 700);
+        status("Fernsteuerung aktiv (" + spiel + ", Raum " + rm + ")");
+      });
+    });
+  }
+
+  return {
+    init: init, serverFinden: serverFinden, serverErlaubt: serverErlaubt, ping: ping, get: get, post: post,
+    adminSession: adminSession, path: path, eventUrl: eventUrl, url: url,
+    basePath: basePath, raum: raum, setCode: setCode, setAdmin: setAdmin,
+    serverSpeichern: serverSpeichern, codeSpeichern: codeSpeichern,
+    status: status, banner: banner, GP: GP,
+    get server() { return saved(KEY_SRV); }, get code() { return CODE; }, get admin() { return ADMIN; },
+    get owner() { return OWNER; }
+  };
+})();
+</script>
+<!--__FERN_END__-->
+<script>
+(function () {
+  "use strict";
+  var CODE = Fern.code;
+  var OWNER = Fern.owner;
+  var server = "";
+
+  function api(p) {
+    return server ? Fern.get(server, p) : Promise.resolve(null);
+  }
+  function mitCode(url) {
+    url += (url.indexOf("?") >= 0 ? "&" : "?") + "code=" + encodeURIComponent(CODE);
+    return OWNER ? url + "&owner=" + encodeURIComponent(OWNER) : url;
+  }
+  function post(p, obj) {
+    return server ? Fern.post(server, p, obj).then(function (r) { return r ? r.json() : null; }) : Promise.resolve(null);
+  }
+
+  $("code").textContent = CODE || "????";
+  $("pad-url").textContent = "Server wird gesucht …";
+  $("link-quiz").href = mitCode(Fern.url("/quiz?raum=" + encodeURIComponent($("set-raum").value)));
+
+  var spiele = [
+    { name: "bingo",        titel: "Zahlen-Bingo",        besch: "Hinweiskarten am Beamer; Handys: „BINGO!“ melden." },
+    { name: "wer-bin-ich",  titel: "Wer bin ich?",        besch: "Hinweise am Beamer; Handys: „Ich weiß es!“ melden." },
+    { name: "sortierspiel", titel: "Zahlen-Sortierspiel", besch: "Zahl am Beamer; Handys tippen auf den passenden Korb." },
+    { name: "memory",       titel: "MatheMemory",         besch: "Brett am Beamer; Handys decken Karten auf." },
+    { name: "scoreboard",   titel: "Turnier-Anzeige",     besch: "Nur Anzeige für die Handys; Punkte gibt die Lehrkraft ein." }
+  ];
+  var grid = $("grid");
+  spiele.forEach(function (s) {
+    var raum = $("set-raum").value;
+    var d = document.createElement("div");
+    d.className = "karte";
+    d.innerHTML = "<h3>" + s.titel + "</h3><p style='color:#9ca3af;font-size:.9rem;margin:0 0 8px'>" + s.besch + "</p>" +
+      '<a class="btn" href="' + mitCode(Fern.url("/g/" + s.name + "?raum=" + encodeURIComponent(raum))) + '">Am Beamer öffnen</a>' +
+      '<a class="btn handy" href="' + Fern.url("/pad?spiel=" + s.name + "&code=" + CODE + "&raum=" + encodeURIComponent(raum)) + '">Handy: .../pad?spiel=' + s.name + "&code=" + CODE + "</a>";
+    grid.appendChild(d);
+  });
+
+  function ladeThemen() {
+    api("/api/uebersicht").then(function (d) {
+      if (!d || !d.themen) return;
+      var box = $("set-themen");
+      Object.keys(d.themen).forEach(function (k) {
+        var l = document.createElement("label");
+        l.innerHTML = '<input type="checkbox" class="set-thema" value="' + k + '" checked> ' + d.themen[k].label;
+        box.appendChild(l);
+      });
+      aktualisiereGeraete(d);
+    });
+  }
+  function aktualisiereGeraete(d) {
+    var txt = "Räume: " + Object.keys(d.raeume || {}).map(function (r) {
+      var q = d.raeume[r].quiz, f = d.raeume[r].fern;
+      var fs = Object.keys(f).map(function (s) { return s + ": " + f[s]; }).join(", ");
+      return r + " — Quiz " + q.phase + " (" + q.spieler + " Geräte, Schlüssel " + q.schluessel + ")" + (fs ? " · " + fs : "");
+    }).join("\n");
+    $("geraete").textContent = txt || "noch keine Räume aktiv";
+  }
+  setInterval(function () { api("/api/uebersicht").then(function (d) { if (d && d.raeume) aktualisiereGeraete(d); }); }, 2500);
+
+  $("btn-test").addEventListener("click", function () {
+    $("verbindung").textContent = "teste …";
+    Fern.ping(server).then(function (ok) {
+      $("verbindung").textContent = ok ? "Server erreichbar" : "nicht erreichbar oder nicht erlaubt";
+      $("verbindung").style.color = ok ? "#6ee7b7" : "#fca5a5";
+    });
+  });
+  $("btn-start").addEventListener("click", function () {
+    var themen = [], stufen = [];
+    document.querySelectorAll(".set-thema:checked").forEach(function (c) { themen.push(c.value); });
+    document.querySelectorAll(".set-stufe:checked").forEach(function (c) { stufen.push(parseInt(c.value, 10)); });
+    var raum = $("set-raum").value.trim() || "klasse";
+    post("/api/quiz/control", { action: "start", raum: raum, themen: themen, stufen: stufen, zeitdruck: $("set-zeitdruck").checked })
+      .then(function () { $("verbindung").textContent = "Abenteuer in Raum „" + raum + "“ gestartet — jetzt Quiz öffnen."; $("verbindung").style.color = "#6ee7b7"; });
+  });
+  $("set-raum").addEventListener("change", function () {
+    var raum = $("set-raum").value.trim() || "klasse";
+    $("link-quiz").href = mitCode(Fern.url("/quiz?raum=" + encodeURIComponent(raum)));
+    grid.innerHTML = "";
+    spiele.forEach(function (s) {
+      var d = document.createElement("div");
+      d.className = "karte";
+      d.innerHTML = "<h3>" + s.titel + "</h3><p style='color:#9ca3af;font-size:.9rem;margin:0 0 8px'>" + s.besch + "</p>" +
+        '<a class="btn" href="' + mitCode(Fern.url("/g/" + s.name + "?raum=" + encodeURIComponent(raum))) + '">Am Beamer öffnen</a>' +
+        '<a class="btn handy" href="' + Fern.url("/pad?spiel=" + s.name + "&code=" + CODE + "&raum=" + encodeURIComponent(raum)) + '">Handy: .../pad?spiel=' + s.name + "&code=" + CODE + "</a>";
+      grid.appendChild(d);
+    });
+  });
+  function $(id) { return document.getElementById(id); }
+  Fern.serverFinden().then(function (gefunden) {
+    if (!gefunden) {
+      $("verbindung").textContent = "Kein erlaubter Spiele-Server erreichbar.";
+      $("verbindung").style.color = "#fca5a5";
+      $("pad-url").textContent = "Kein Server verbunden";
+      return;
+    }
+    server = gefunden;
+    $("pad-url").textContent = server + "/pad?spiel=quiz&code=" + CODE;
+    Fern.adminSession(server).then(function (ok) {
+      if (ok) ladeThemen();
+      else {
+        $("verbindung").textContent = "Admin-Anmeldung erforderlich — Lehrer-Adresse mit #admin=... öffnen.";
+        $("verbindung").style.color = "#fca5a5";
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

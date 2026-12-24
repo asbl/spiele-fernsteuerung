@@ -1,0 +1,35 @@
+titel: Spiele-Fernsteuerung und Abenteuer-Quiz
+thema: Arithmetik / Potenzen / Rechengesetze
+tags:
+- mathematik
+- klasse-05
+- Spiel
+- 26/27
+kurzbeschreibung: Fernsteuer-Paket v4 für Klassenspiele ohne Tablets — online über
+  https://classroom.it-teaching.de/classroom/spiele oder lokal mit server.py (nur Standardbibliothek).
+  Reservierte Klassen- und Gruppenräume mit vier- bzw. sechsstelligen Beitrittscodes,
+  Admin-Session als Secure-HttpOnly-Cookie, Owner-Trennung, serverseitige pids,
+  Rollen-/Pad-Whitelist, Rate- und Ressourcenlimits sowie Raum-TTL.
+  Hub (index.html), CYOA-Abenteuer-Quiz „Das verschwundene Licht“ am Beamer mit Countdown,
+  Weg-Abstimmung und Schlüssel-Sammeln (quiz.html, fragen.json), Handy-Steuerung ohne App
+  (pad.html) und Bluetooth-Controller über die Gamepad-API. Alle fünf Spiele unter
+  potenzen/besondere-zahlen-spiele/ sind angebunden und bleiben ohne erreichbaren Server
+  lokal lauffähig. Der Classroom-Broker nutzt den vorhandenen Lehrkraft-Login und reserviert
+  Räume serverseitig; Online-Einstieg und geschützte Zugangsdateien liegen unter
+  ~/.config/spiele-fern/. Deployment und Online-Prüfung liegen in deploy/. Geprüft mit
+  59 automatisierten Tests.
+einsatz:
+- datum: '2026-12-18'
+  notiz: Erstellt für den Einsatz mit Beamer + Schülerhandys (kein Tablet nötig); Quiz-Themen
+    Grundrechenarten, Potenzen, Rechengesetze wählbar.
+kompetenzen:
+- id: kopf-add-sub-rechenvorteile
+  stufe: geübt
+- id: kopf-mult-rechenvorteile
+  stufe: geübt
+- id: kopf-division-rechenvorteile
+  stufe: geübt
+- id: potenzen-schreiben-berechnen
+  stufe: geübt
+- id: kommutativ-assoziativ
+  stufe: geübt

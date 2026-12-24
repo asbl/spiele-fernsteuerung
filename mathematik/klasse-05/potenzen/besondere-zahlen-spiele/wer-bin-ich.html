@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<!-- tags: [mathematik, klasse-05, potenzen, Spiel, 26/27] -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wer bin ich? — Zahlenrätsel (Klasse 5)</title>
+<style>
+  :root {
+    --bg: #111827; --panel: #1f2937; --ink: #f9fafb;
+    --accent: #2563eb; --ok: #16a34a; --sol: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--ink); min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; padding: 16px;
+  }
+  h1 { font-size: 1.8rem; margin: 8px 0; }
+  .screen {
+    background: var(--panel); border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.08);
+    padding: 28px; max-width: 760px; width: 100%; text-align: center;
+  }
+  .hidden { display: none; }
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 12px;
+    padding: 12px 22px; background: var(--accent); color: #fff; margin: 6px;
+  }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .45; cursor: default; filter: none; }
+  button.secondary { background: #6b7280; }
+  button.aufloesen { background: var(--sol); }
+  button.punkt { background: var(--ok); }
+  fieldset {
+    border: 2px solid #4b5563; border-radius: 12px; margin: 14px 0;
+    display: inline-block; text-align: left; padding: 10px 18px;
+  }
+  fieldset legend { font-weight: 700; padding: 0 6px; }
+  fieldset label { display: block; margin: 4px 0; font-size: 1.05rem; }
+  .runde-nr { font-weight: 700; color: #6b7280; letter-spacing: .08em; text-transform: uppercase; font-size: .95rem; }
+  .hinweis {
+    display: none; font-size: clamp(1.2rem, 4.5vw, 1.7rem); font-weight: 700; line-height: 1.3;
+    background: #312e81; border: 2px solid #4b5563; border-radius: 12px;
+    padding: 14px 18px; margin: 10px 0; overflow-wrap: break-word;
+  }
+  .hinweis.offen { display: block; }
+  #aufloesung { display: none; margin-top: 14px; }
+  #aufloesung.offen { display: block; }
+  #aufloesung .zahl { font-size: clamp(3rem, 12vw, 4.5rem); font-weight: 900; color: var(--ok); }
+  #aktive-familien { font-size: .95rem; color: #9ca3af; margin: 4px 0 8px; }
+  #aufloesung .erklaerung { font-size: 1.2rem; font-weight: 600; margin-top: 6px; }
+  .nav { display: flex; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+  #punkte { font-size: 1.2rem; font-weight: 800; margin: 8px 0; }
+  .hint { font-size: .9rem; color: #9ca3af; margin-top: 12px; }
+  kbd { background: #374151; color: #f9fafb; border-radius: 6px; padding: 1px 7px; border: 1px solid #4b5563; }
+  #warnung { color: #dc2626; font-weight: 700; min-height: 1.4em; }
+</style>
+</head>
+<body>
+
+<div class="screen" id="start-screen">
+  <h1>Wer bin ich?</h1>
+  <p>Du denkst dir eine Zahl von 1 bis 100 aus — die Klasse (in Paaren) rät.</p>
+  <p>Hinweise werden einzeln eingeblendet: erst <strong>Hinweis 1</strong> zeigen, dann erst auf
+     weiter klicken. Gelöst nach Hinweis 1 = <strong>3 Punkte</strong>, nach Hinweis 2 = <strong>2</strong>,
+     nach Hinweis 3 = <strong>1 Punkt</strong>.</p>
+  <fieldset id="familien">
+    <legend>Welche Zahlenfamilien werden abgefragt?</legend>
+    <label><input type="checkbox" data-kat="zweier" checked> Zweierpotenzen (1, 2, 4, 8, 16, …)</label>
+    <label><input type="checkbox" data-kat="quadrat" checked> Quadratzahlen (1, 4, 9, 16, 25, …)</label>
+    <label><input type="checkbox" data-kat="dreieck"> Dreieckzahlen (1, 3, 6, 10, 15, …)</label>
+  </fieldset>
+  <p class="hint">Nur Runden zu den ausgewählten Familien werden gespielt. Eine Runde, die zwei
+     Familien verbindet, erscheint nur, wenn beide ausgewählt sind.</p>
+  <div id="warnung"></div>
+  <button id="btn-start">Runde 1 starten</button>
+  <p class="hint">Tasten: <kbd>1</kbd>–<kbd>3</kbd> Hinweis einblenden, <kbd>A</kbd> Auflösung, <kbd>N</kbd> nächste Runde</p>
+</div>
+
+<div class="screen hidden" id="game-screen">
+  <div class="runde-nr" id="runde-nr">Runde 1 / 4</div>
+  <div id="punkte">Punkte gesamt: 0</div>
+  <div id="aktive-familien"></div>
+  <div id="hinweise"></div>
+  <div id="anzahl" style="color:#9ca3af;font-weight:700;min-height:1.4em;margin-top:6px"></div>
+  <div class="nav">
+    <button id="btn-h1">Hinweis 1</button>
+    <button id="btn-h2">Hinweis 2</button>
+    <button id="btn-h3">Hinweis 3</button>
+    <button class="aufloesen" id="btn-aufloesen">Auflösung</button>
+  </div>
+  <div class="nav">
+    <button class="punkt" id="btn-p3">Gelöst nach Hinweis 1 (+3)</button>
+    <button class="punkt" id="btn-p2">Gelöst nach Hinweis 2 (+2)</button>
+    <button class="punkt" id="btn-p1">Gelöst nach Hinweis 3 (+1)</button>
+    <button class="secondary" id="btn-naechste">Nächste Runde →</button>
+    <button class="secondary" id="btn-auswahl">Familien ändern</button>
+  </div>
+  <div id="aufloesung">
+    <div class="zahl" id="aufloesung-zahl"></div>
+    <div class="erklaerung" id="aufloesung-text"></div>
+  </div>
+  <p class="hint"><kbd>1</kbd>–<kbd>3</kbd> Hinweise, <kbd>A</kbd> Auflösung, <kbd>N</kbd> nächste Runde</p>
+</div>
+
+<div class="screen hidden" id="end-screen">
+  <h1>Alle Runden vorbei!</h1>
+  <p id="end-punkte"></p>
+  <p>Welche Zahl war zugleich in zwei Familien? (36 — Quadrat- und Dreieckzahl; nur relevant, wenn beide Familien ausgewählt sind)</p>
+  <button id="btn-nochmal">Nochmal von vorne</button>
+</div>
+
+<!--__FERN_BEGIN__-->
+<script>
+/* Gemeinsame Backend-, Admin- und Fernsteuer-Logik fuer alle Klassenspiele.
+ *
+ * Diese Datei ist die EINZIGE Quelle. erzeugt.py injiziert sie in Hub, Quiz, Pad und
+ * alle fuenf Spiele (Markierungen __FERN_BEGIN__/__FERN_END__). Danach immer
+ * `python3 erzeugen.py` ausfuehren.
+ *
+ * Backend-Aufloesung: online nur eigene Origin; file:// zusaetzlich lokale HTTP-Backends.
+ * ?server= und localStorage werden vor Verwendung validiert und per /api/ping geprueft.
+ * Admin-Token: window.FERN_ADMIN, ?admin= (nur file://) oder #admin=... .
+ * Admin-Parameter werden vor dem ersten Netzaufruf aus der Adresszeile entfernt.
+ * Nur file:// nutzt Query-Admin fuer SSE, weil EventSource keine Header setzen kann.
+ */
+var Fern = (function () {
+  "use strict";
+  var KEY_SRV = "fern-server", KEY_CODE = "fern-code", KEY_ADMIN = "fern-admin";
+  function qs(n) { return new URLSearchParams(location.search).get(n); }
+  function fragment(n) { return new URLSearchParams(location.hash.replace(/^#/, "")).get(n); }
+  function saved(k) { try { return (localStorage.getItem(k) || "").trim(); } catch (e) { return ""; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function serverSpeichern(u) { if (serverErlaubt(u)) save(KEY_SRV, u); }
+  function codeSpeichern(c) { save(KEY_CODE, c); }
+  function basePath() { return window.FERN_BASE_PATH || ""; }
+  function url(pfad) { return basePath() + (pfad.charAt(0) === "/" ? pfad : "/" + pfad); }
+
+  function adminUrlBereinigen() {
+    try {
+      if (!window.history || !history.replaceState) return;
+      var params = new URLSearchParams(location.search);
+      params.delete("admin");
+      var query = params.toString();
+      history.replaceState(null, "", location.pathname + (query ? "?" + query : ""));
+    } catch (e) {}
+  }
+  var ADMIN_FRAGMENT = fragment("admin"), ADMIN_QUERY = qs("admin");
+  var ADMIN = window.FERN_ADMIN || (location.protocol === "file:" ? ADMIN_QUERY : "") ||
+    ADMIN_FRAGMENT || (location.protocol === "file:" ? saved(KEY_ADMIN) : "");
+  var CODE = window.FERN_CODE || qs("code") || saved(KEY_CODE) || "";
+  var OWNER = window.FERN_OWNER || qs("owner") || "";
+  if (ADMIN_FRAGMENT || ADMIN_QUERY) adminUrlBereinigen();
+  if (ADMIN_FRAGMENT && location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+
+  function setCode(code) { CODE = String(code || "").trim(); codeSpeichern(CODE); }
+  function setAdmin(admin) {
+    ADMIN = String(admin || "").trim();
+    if (location.protocol === "file:") save(KEY_ADMIN, ADMIN);
+  }
+  function raum() { return qs("raum") || "klasse"; }
+
+  function serverErlaubt(u) {
+    try {
+      var ziel = new URL(String(u), location.href);
+      if (/^https?:$/.test(location.protocol)) {
+        return /^https?:$/.test(ziel.protocol) && ziel.origin === location.origin;
+      }
+      if (location.protocol === "file:" && ziel.protocol === "http:") {
+        var host = ziel.hostname.toLowerCase();
+        return host === "localhost" || host === "[::1]" || /\.local$/.test(host) ||
+          /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function ping(url) {
+    url = url.replace(/\/+$/, "");
+    if (!serverErlaubt(url)) return Promise.resolve(null);
+    var ctl = ("AbortController" in window) ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, 1500) : null;
+    return fetch(url + "/api/ping", { cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (t) clearTimeout(t); return (j && j.app === "spiele-fern") ? url : null; })
+      .catch(function () { if (t) clearTimeout(t); return null; });
+  }
+  function serverFinden() {
+    var kandidaten = [];
+    var p = (qs("server") || "").trim();
+    if (p) kandidaten.push(p);
+    var origin = /^https?:$/.test(location.protocol) ? location.origin + basePath() : null;
+    if (origin) kandidaten.push(origin);
+    var s = saved(KEY_SRV);
+    if (s) kandidaten.push(s);
+    function naechster(i) {
+      if (i >= kandidaten.length) return Promise.resolve(null);
+      return ping(kandidaten[i]).then(function (ok) {
+        if (ok) { serverSpeichern(ok); return ok; }
+        return naechster(i + 1);
+      });
+    }
+    return naechster(0);
+  }
+
+  function authHeaders() {
+    var h = {};
+    if (CODE) h["X-Code"] = CODE;
+    if (ADMIN) h["X-Admin"] = ADMIN;
+    if (OWNER) h["X-Owner"] = OWNER;
+    return h;
+  }
+  function get(server, pfad) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    return fetch(server + pfad, { headers: authHeaders(), cache: "no-store" })
+      .then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+  function post(server, pfad, obj) {
+    if (!serverErlaubt(server)) return Promise.resolve(null);
+    obj = obj || {};
+    if (CODE && !obj.code) obj.code = CODE;
+    var headers = authHeaders();
+    headers["Content-Type"] = "application/json";
+    return fetch(server + pfad, { method: "POST", headers: headers, body: JSON.stringify(obj) })
+      .catch(function () { return null; });
+  }
+  function adminSession(server) {
+    if (!serverErlaubt(server)) return Promise.resolve(false);
+    return post(server, "/api/admin/session", {}).then(function (r) {
+      return r ? r.json() : null;
+    }).then(function (j) {
+      var ok = !!(j && j.ok);
+      // Online reicht ab jetzt das HttpOnly-Cookie; Token nicht zusätzlich in jedem Header senden.
+      if (ok && location.protocol !== "file:") ADMIN = "";
+      return ok;
+    }).catch(function () { return false; });
+  }
+
+  function path(pfad, params) {
+    params = params || {};
+    if (CODE && !params.code) params.code = CODE;
+    if (OWNER && !params.owner) params.owner = OWNER;
+    var query = Object.keys(params).filter(function (k) {
+      return params[k] !== undefined && params[k] !== null && params[k] !== "";
+    }).map(function (k) {
+      return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
+    }).join("&");
+    return pfad + (query ? "?" + query : "");
+  }
+  function eventUrl(server, pfad, params) {
+    if (!serverErlaubt(server)) return "";
+    var ziel = server + path(pfad, params);
+    if (location.protocol === "file:" && ADMIN) {
+      ziel += (ziel.indexOf("?") >= 0 ? "&" : "?") + "admin=" + encodeURIComponent(ADMIN);
+    }
+    return ziel;
+  }
+
+  // Gamepad-Standardbelegung -> Aktionsnamen (ueberall gleich)
+  var GP = { 0: "a", 1: "b", 2: "c", 3: "d", 12: "hoch", 13: "runter", 14: "links", 15: "rechts", 9: "weiter", 8: "zurueck" };
+
+  function status(text) {
+    var el = document.getElementById("fern-status");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "fern-status";
+      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:99;background:rgba(17,24,39,.92);color:#f9fafb;font:600 .8rem system-ui,sans-serif;padding:6px 12px;border-radius:8px;pointer-events:none;max-width:46vw;";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function banner(text, farbe) {
+    var b = document.getElementById("fern-banner");
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "fern-banner";
+      b.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;color:#fff;font:900 clamp(1.2rem,5vw,2.2rem) system-ui,sans-serif;padding:14px 28px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none;";
+      document.body.appendChild(b);
+    }
+    b.textContent = text;
+    b.style.background = farbe || "#16a34a";
+    b.style.display = "block";
+    clearTimeout(b._t);
+    b._t = setTimeout(function () { b.style.display = "none"; }, 4000);
+  }
+
+  function init(opts) {
+    var gpAlt = {};
+    // Controller wird IMMER initialisiert, auch ohne Serververbindung (Gamepad-API lokal)
+    setInterval(function () {
+      if (!navigator.getGamepads) return;
+      var pads = navigator.getGamepads();
+      for (var i = 0; i < pads.length; i++) {
+        var p = pads[i];
+        if (!p || !p.connected) continue;
+        for (var b = 0; b < p.buttons.length; b++) {
+          var akt = GP[b];
+          if (!akt) continue;
+          var key = i + ":" + b;
+          var ged = p.buttons[b].pressed;
+          if (ged && !gpAlt[key]) {
+            gpAlt[key] = true;
+            if (opts.onTaste) opts.onTaste(akt, "Controller");
+            status("Controller -> " + akt);
+          } else if (!ged) { delete gpAlt[key]; }
+        }
+      }
+    }, 50);
+
+    serverFinden().then(function (server) {
+      if (!server) return; // kein Backend erreichbar: lokal weiterspielen
+      adminSession(server).then(function (ok) {
+        if (!ok) { status("Admin-Anmeldung erforderlich"); return; }
+        var spiel = String(opts.spiel || "");
+        var rm = raum();
+        var es = new EventSource(eventUrl(server, "/api/fern/events", {
+          spiel: spiel, raum: rm, rolle: "bildschirm"
+        }));
+        es.onmessage = function (ev) { // Server sendet unbenannte Events -> onmessage
+          var d;
+          try { d = JSON.parse(ev.data); } catch (e) { return; }
+          if (d.art === "taste" && opts.onTaste) {
+            opts.onTaste(d.taste, d.name || "Handy");
+            status("Fern: " + (d.name || "?") + " -> " + d.taste);
+          } else if (d.art === "spieler") {
+            status("Fern aktiv · " + d.spieler.length + " Geraete: " + d.spieler.join(", "));
+          }
+        };
+        var letzter = null;
+        setInterval(function () {
+          if (!opts.gibZustand) return;
+          var z = opts.gibZustand();
+          if (!z) return;
+          var s = JSON.stringify(z);
+          if (s !== letzter) {
+            letzter = s;
+            post(server, "/api/fern/zustand", { spiel: spiel, raum: rm, zustand: z });
+          }
+        }, 700);
+        status("Fernsteuerung aktiv (" + spiel + ", Raum " + rm + ")");
+      });
+    });
+  }
+
+  return {
+    init: init, serverFinden: serverFinden, serverErlaubt: serverErlaubt, ping: ping, get: get, post: post,
+    adminSession: adminSession, path: path, eventUrl: eventUrl, url: url,
+    basePath: basePath, raum: raum, setCode: setCode, setAdmin: setAdmin,
+    serverSpeichern: serverSpeichern, codeSpeichern: codeSpeichern,
+    status: status, banner: banner, GP: GP,
+    get server() { return saved(KEY_SRV); }, get code() { return CODE; }, get admin() { return ADMIN; },
+    get owner() { return OWNER; }
+  };
+})();
+</script>
+<!--__FERN_END__-->
+
+<script>
+(function () {
+  "use strict";
+
+  // kat: Familien, die in der Runde vorkommen. Die Runde wird nur gespielt,
+  // wenn ALLE genannten Familien ausgewählt sind.
+  // auswahl[i] = Kandidaten (1-100) nach Hinweis i — in tests.py auf Eindeutigkeit geprüft.
+  var ALLE_RUNDEN = [{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin auch eine Quadratzahl.","Mein Doppeltes ist größer als 100."],"auswahl":[[1,2,4,8,16,32,64],[1,4,16,64],[64]],"zahl":"64","erklaerung":"64 = 2⁶ = 8² = 8 · 8 — Zweierpotenz mit geradem Exponenten ist zugleich Quadratzahl; nur 64 hat ein Doppeltes über 100.","kat":["zweier","quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Ich bin ungerade.","Ich bin das Produkt aus 9 und 9."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[1,9,25,49,81],[81]],"zahl":"81","erklaerung":"81 = 9 · 9 = 9².","kat":["quadrat"]},{"hinweise":["Ich bin eine Quadratzahl zwischen 20 und 30.","Ich bin ungerade.","Meine Quersumme ist 7."],"auswahl":[[20,21,22,23,24,25,26,27,28,29,30],[21,23,25,27,29],[25]],"zahl":"25","erklaerung":"25 = 5 · 5 = 5², Quersumme 2 + 5 = 7.","kat":["quadrat"]},{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin auch eine Quadratzahl.","Ich liege zwischen 10 und 20."],"auswahl":[[1,2,4,8,16,32,64],[1,4,16,64],[16]],"zahl":"16","erklaerung":"16 = 2⁴ = 4².","kat":["zweier","quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Ich liege zwischen 40 und 60.","Ich bin ungerade."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[49],[49]],"zahl":"49","erklaerung":"49 = 7 · 7 = 7².","kat":["quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Ich bin dreistellig.","Meine Quersumme ist 1."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[100],[100]],"zahl":"100","erklaerung":"100 = 10 · 10 = 10², Quersumme 1.","kat":["quadrat"]},{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin größer als 30.","Ich bin kleiner als 40."],"auswahl":[[1,2,4,8,16,32,64],[32,64],[32]],"zahl":"32","erklaerung":"32 = 2⁵.","kat":["zweier"]},{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin einstellig.","Ich bin größer als 5."],"auswahl":[[1,2,4,8,16,32,64],[1,2,4,8],[8]],"zahl":"8","erklaerung":"8 = 2³.","kat":["zweier"]},{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin auch eine Quadratzahl.","Ich bin größer als 1 und kleiner als 5."],"auswahl":[[1,2,4,8,16,32,64],[1,4,16,64],[4]],"zahl":"4","erklaerung":"4 = 2² = 2 · 2.","kat":["zweier","quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Meine Quersumme ist 9.","Ich bin einstellig."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[9,36,81],[9]],"zahl":"9","erklaerung":"9 = 3 · 3 = 3², Quersumme 9.","kat":["quadrat"]},{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin eine Primzahl.","Ich bin gerade."],"auswahl":[[1,2,4,8,16,32,64],[2],[2]],"zahl":"2","erklaerung":"2 = 2¹ — die einzige gerade Primzahl.","kat":["zweier"]},{"hinweise":["Ich bin eine Zweierpotenz (2⁰).","Ich bin auch eine Quadratzahl (1²).","Ich bin die kleinste natürliche Zahl."],"auswahl":[[1,2,4,8,16,32,64],[1,4,16,64],[1]],"zahl":"1","erklaerung":"1 = 2⁰ = 1².","kat":["zweier","quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Ich bin gerade.","Meine Quersumme ist 9."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[4,16,36,64,100],[36]],"zahl":"36","erklaerung":"36 = 6 · 6 = 6², Quersumme 3 + 6 = 9.","kat":["quadrat"]},{"hinweise":["Ich bin die kleinste Zweierpotenz größer als 1.","Mein Doppeltes ist 4.","Ich bin prim."],"auswahl":[[2],[2],[2]],"zahl":"2","erklaerung":"2 = 2¹.","kat":["zweier"]},{"hinweise":["Ich bin eine Quadratzahl.","Ich bin eine Zweierpotenz.","Meine Quersumme ist 10."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[1,4,16,64],[64]],"zahl":"64","erklaerung":"64 = 8² = 2⁶, Quersumme 6 + 4 = 10.","kat":["zweier","quadrat"]},{"hinweise":["Ich bin eine Zweierpotenz.","Meine Quersumme ist 10.","Ich bin größer als 50."],"auswahl":[[1,2,4,8,16,32,64],[64],[64]],"zahl":"64","erklaerung":"64 = 2⁶, Quersumme 6 + 4 = 10.","kat":["zweier"]},{"hinweise":["Ich bin eine Quadratzahl.","Mein Doppeltes ist 50.","Ich bin zweistellig."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[25],[25]],"zahl":"25","erklaerung":"25 = 5², 2 · 25 = 50.","kat":["quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Meine Quersumme ist 13.","Ich bin kleiner als 50."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[49],[49]],"zahl":"49","erklaerung":"49 = 7², Quersumme 4 + 9 = 13.","kat":["quadrat"]},{"hinweise":["Ich bin eine Quadratzahl.","Ich bin größer als 50.","Meine Quersumme ist 9."],"auswahl":[[1,4,9,16,25,36,49,64,81,100],[64,81,100],[81]],"zahl":"81","erklaerung":"81 = 9², Quersumme 8 + 1 = 9.","kat":["quadrat"]},{"hinweise":["Ich bin eine Zweierpotenz.","Ich bin größer als 4 und kleiner als 16.","Ich bin einstellig."],"auswahl":[[1,2,4,8,16,32,64],[8],[8]],"zahl":"8","erklaerung":"8 = 2³.","kat":["zweier"]},{"hinweise":["Ich bin eine Zweierpotenz.","Meine Quersumme ist 5.","Ich bin größer als 30."],"auswahl":[[1,2,4,8,16,32,64],[32],[32]],"zahl":"32","erklaerung":"32 = 2⁵, Quersumme 3 + 2 = 5.","kat":["zweier"]}];
+
+  var KAT_NAMEN = { zweier: "Zweierpotenzen", quadrat: "Quadratzahlen", dreieck: "Dreieckzahlen" };
+  var runde = 0;
+  var punkte = 0;
+  var punkteVergeben = false;
+  var runden = ALLE_RUNDEN;
+  var screenStart = document.getElementById("start-screen");
+  var screenGame = document.getElementById("game-screen");
+  var screenEnd = document.getElementById("end-screen");
+
+  function zeigen(el) {
+    [screenStart, screenGame, screenEnd].forEach(function (s) { s.classList.add("hidden"); });
+    el.classList.remove("hidden");
+  }
+
+  function ausgewaehlte() {
+    var s = {};
+    var boxes = document.querySelectorAll("#familien input[type=checkbox]");
+    for (var i = 0; i < boxes.length; i++) s[boxes[i].dataset.kat] = boxes[i].checked;
+    return s;
+  }
+
+  function starten() {
+    var s = ausgewaehlte();
+    runden = ALLE_RUNDEN.filter(function (r) {
+      return r.kat.every(function (kat) { return s[kat]; });
+    });
+    if (runden.length === 0) {
+      document.getElementById("warnung").textContent =
+        "Keine Runden für diese Auswahl — bitte mindestens eine Familie auswählen.";
+      return;
+    }
+    runde = 0;
+    punkte = 0;
+    var namen = Object.keys(s).filter(function (k) { return s[k]; }).map(function (k) { return KAT_NAMEN[k] || k; });
+    document.getElementById("aktive-familien").textContent = "Aktive Familien: " + namen.join(", ");
+    rundeZeigen();
+  }
+
+  function rundeZeigen() {
+    if (runde >= runden.length) {
+      document.getElementById("end-punkte").textContent = "Punkte gesamt: " + punkte;
+      zeigen(screenEnd);
+      return;
+    }
+    punkteVergeben = false;
+    punktButtons(false);
+    var r = runden[runde];
+    document.getElementById("runde-nr").textContent = "Runde " + (runde + 1) + " / " + runden.length;
+    document.getElementById("punkte").textContent = "Punkte gesamt: " + punkte;
+    var box = document.getElementById("hinweise");
+    box.innerHTML = "";
+    r.hinweise.forEach(function (h, i) {
+      var div = document.createElement("div");
+      div.className = "hinweis";
+      div.id = "hinweis-" + i;
+      div.textContent = "Hinweis " + (i + 1) + ": " + h;
+      box.appendChild(div);
+    });
+    document.getElementById("aufloesung").classList.remove("offen");
+    document.getElementById("aufloesung-zahl").textContent = r.zahl;
+    document.getElementById("aufloesung-text").textContent = r.erklaerung;
+    document.getElementById("anzahl").textContent = "";
+    zeigen(screenGame);
+  }
+
+  function hinweisZeigen(nr) {
+    var el = document.getElementById("hinweis-" + nr);
+    if (el) el.classList.add("offen");
+    // Restmoeglichkeiten anzeigen (aus den geprüften auswahl-Listen)
+    var r = runden[runde];
+    var az = document.getElementById("anzahl");
+    if (r && r.auswahl && r.auswahl[nr] && az) {
+      az.textContent = "Noch " + r.auswahl[nr].length + (r.auswahl[nr].length === 1 ? " Möglichkeit" : " Möglichkeiten");
+    }
+  }
+
+  function aufloesungZeigen() {
+    document.getElementById("aufloesung").classList.add("offen");
+  }
+
+  function punktButtons(gesperrt) {
+    ["btn-p1", "btn-p2", "btn-p3"].forEach(function (id) {
+      document.getElementById(id).disabled = gesperrt;
+    });
+  }
+
+  function punkteHinzu(n) {
+    if (punkteVergeben) return; // pro Runde nur einmal werten
+    punkteVergeben = true;
+    punktButtons(true);
+    punkte += n;
+    document.getElementById("punkte").textContent = "Punkte gesamt: " + punkte;
+  }
+
+  document.getElementById("btn-start").addEventListener("click", starten);
+  document.getElementById("btn-h1").addEventListener("click", function () { hinweisZeigen(0); });
+  document.getElementById("btn-h2").addEventListener("click", function () { hinweisZeigen(1); });
+  document.getElementById("btn-h3").addEventListener("click", function () { hinweisZeigen(2); });
+  document.getElementById("btn-aufloesen").addEventListener("click", aufloesungZeigen);
+  document.getElementById("btn-p3").addEventListener("click", function () { punkteHinzu(3); });
+  document.getElementById("btn-p2").addEventListener("click", function () { punkteHinzu(2); });
+  document.getElementById("btn-p1").addEventListener("click", function () { punkteHinzu(1); });
+  document.getElementById("btn-naechste").addEventListener("click", function () { runde++; rundeZeigen(); });
+  document.getElementById("btn-nochmal").addEventListener("click", starten);
+  document.getElementById("btn-auswahl").addEventListener("click", function () { zeigen(screenStart); });
+
+  document.addEventListener("keydown", function (e) {
+    if (screenGame.classList.contains("hidden")) return;
+    if (e.key === "1") hinweisZeigen(0);
+    else if (e.key === "2") hinweisZeigen(1);
+    else if (e.key === "3") hinweisZeigen(2);
+    else if (e.key === "a" || e.key === "A") aufloesungZeigen();
+    else if (e.key === "n" || e.key === "N") { runde++; rundeZeigen(); }
+  });
+
+  // Fernsteuerung: Handys (pad?spiel=wer-bin-ich, nur Buzzer erlaubt) + Bluetooth-Controller am Beamer-PC
+  Fern.init({
+    spiel: "wer-bin-ich",
+    gibZustand: function () {
+      var phase = screenStart.classList.contains("hidden") ? (screenGame.classList.contains("hidden") ? "ende" : "spiel") : "start";
+      var r = runden[runde];
+      var hinweise = r ? r.hinweise.map(function (h, i) {
+        var el = document.getElementById("hinweis-" + i);
+        return (el && el.classList.contains("offen")) ? h : null;
+      }) : [];
+      return { phase: phase, runde: runde + 1, gesamt: runden.length, hinweise: hinweise,
+               aufgeloest: document.getElementById("aufloesung").classList.contains("offen"),
+               punkte: punkte };
+    },
+    onTaste: function (t, quelle) {
+      if (screenGame.classList.contains("hidden")) return;
+      if (t === "a") hinweisZeigen(0);
+      else if (t === "b") hinweisZeigen(1);
+      else if (t === "c") hinweisZeigen(2);
+      else if (t === "d") aufloesungZeigen();
+      else if (t === "weiter") { runde++; rundeZeigen(); }
+      else if (t === "buzz") Fern.banner("„Ich weiß es!“ — " + quelle, "#2563eb");
+    }
+  });
+})();
+</script>
+</body>
+</html>

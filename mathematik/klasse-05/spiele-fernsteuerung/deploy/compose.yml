@@ -1,0 +1,25 @@
+name: spiele-fern
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: spiele-fernsteuerung/deploy/Dockerfile
+    image: spiele-fern:local
+    env_file: .env
+    init: true
+    ports:
+      - "127.0.0.1:18006:8000"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - "/tmp:size=16m,mode=1777"
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

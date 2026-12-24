@@ -1,0 +1,23 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install pytest
+      - run: python -m pytest -q mathematik/klasse-05/spiele-fernsteuerung/test_plugin.py mathematik/klasse-05/spiele-fernsteuerung/tests.py
+      - name: Dienst-Image bauen und Import prüfen
+        run: |
+          docker build -f mathematik/klasse-05/spiele-fernsteuerung/deploy/Dockerfile -t spiele-fernsteuerung:ci mathematik/klasse-05
+          docker run --rm --network none -e PYTHONPATH=/app/spiele-fernsteuerung \
+            --entrypoint python3 spiele-fernsteuerung:ci -c \
+            'import server; assert len(server.SPIELE) == 5; assert len(server.PUBLIC_FILES) == 9'
