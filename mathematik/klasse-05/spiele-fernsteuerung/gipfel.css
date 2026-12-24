@@ -1,0 +1,54 @@
+/* Klassenspiel „Gemeinsam zum Gipfel“: Beamer (gipfel.html) und Handy (gipfel-pad.html). */
+.versteckt { display: none !important; }
+body.gipfel { margin: 0; background: #fff; color: #17191d; font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.gipfel :is(button, input, select) { font: inherit; }
+.gipfel button:not(.kt-block button) { min-height: 2.9rem; padding: .4rem 1.3rem; border: 1px solid #17191d; border-radius: .4rem; background: #fff; color: #17191d; cursor: pointer; }
+.gipfel button.haupt:not(.kt-block button) { background: #17191d; color: #fff; }
+.gipfel button:disabled { opacity: .5; cursor: default; }
+.gipfel :focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
+.gipfel [role="alert"] { min-height: 1.5em; color: #a1140f; }
+
+/* Beamer: links Aufgabe, rechts Berg, unten Steuerung */
+.beamer { display: grid; grid-template: "kopf kopf" auto "buehne berg" 1fr "leiste leiste" auto / 1fr minmax(16rem, 30vw); height: 100vh; }
+.beamer header { grid-area: kopf; display: flex; flex-wrap: wrap; gap: .3rem 2rem; align-items: baseline; padding: .7rem 1.5rem; border-bottom: 1px solid #e3e4e7; }
+.beamer header h1 { margin: 0; font-size: 1.3rem; }
+.beamer header p { margin: 0; }
+#buehne { grid-area: buehne; overflow: auto; padding: 1rem 2rem; font-size: clamp(1.4rem, 2.6vw, 2.6rem); line-height: 1.4; }
+#buehne h2 { margin: 0 0 .5rem; font-size: 1em; color: #5c6169; }
+#buehne .aufgabe { font-size: 1.25em; }
+#buehne .aufgabe p { margin: 0 0 .5rem; }
+#buehne .mit-bild { display: flex; flex-wrap: wrap; gap: 0 2rem; align-items: center; }
+#buehne .mit-bild > :first-child { flex-basis: 100%; }
+#buehne .kt-bild { width: auto; max-width: 100%; height: 30vh; margin: 0; }
+#buehne ol { margin: .2rem 0; }
+#buehne ol.optionen li { margin: .1rem 0; }
+#buehne .klein { font-size: .6em; color: #5c6169; }
+#buehne ol.optionen { list-style: upper-alpha; }
+#buehne .code { margin: .2rem 0; font: 700 1.9em/1.1 ui-monospace, monospace; letter-spacing: .08em; }
+#buehne .loesung { margin: .6rem 0; padding: .5rem 1rem; border-left: .35rem solid #1c6b2f; }
+.balken { display: grid; grid-template-columns: minmax(5rem, max-content) 1fr 2.5rem; gap: .35rem .8rem; align-items: center; margin: .6rem 0; }
+.balken div { height: 1em; border-radius: .2rem; background: #1565c0; min-width: 2px; }
+#berg { grid-area: berg; min-height: 0; padding: 1rem; background: #eaf2fb; border-left: 1px solid #e3e4e7; }
+#berg svg { width: 100%; height: 100%; font: 700 13px system-ui, sans-serif; }
+#berg .figur { transition: transform 1.4s ease-out; }
+.beamer footer { grid-area: leiste; display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; padding: .7rem 1.5rem; border-top: 1px solid #e3e4e7; }
+.beamer footer [role="alert"] { margin: 0; }
+.beamer footer .rechts { margin-left: auto; }
+.beamer footer input { width: 4.5rem; min-height: 2.6rem; padding: .2rem .5rem; }
+#mitmachen { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; margin-bottom: 1rem; }
+#mitmachen .qr { width: min(17rem, 38vh); }
+.lobby { display: flex; flex-wrap: wrap; gap: 1rem 3rem; align-items: flex-start; }
+.lobby > div { flex: 1 1 18rem; }
+#start { display: grid; flex: 0 1 26rem; gap: .8rem; font-size: 1.1rem; }
+#start label { display: grid; grid-template-columns: 1fr 12.5rem; gap: 1rem; align-items: center; }
+#start :is(input, select) { min-height: 2.7rem; padding: .2rem .6rem; }
+
+/* Handy */
+.pad main { max-width: 34rem; margin: 0 auto; padding: 1rem 1rem 2rem; }
+.pad header { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 1rem; border-bottom: 1px solid #e3e4e7; color: #5c6169; }
+.pad h1 { font-size: 1.3rem; }
+.pad #anmelden { display: grid; gap: .9rem; }
+.pad #anmelden input { box-sizing: border-box; width: 100%; min-height: 2.9rem; padding: .3rem .7rem; border: 1px solid #8a9099; border-radius: .3rem; }
+.pad .gross { font-size: 1.3rem; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { #berg .figur { transition: none; } }
+@media (max-width: 800px) { .beamer { grid-template: "kopf" auto "buehne" auto "berg" 40vh "leiste" auto / 1fr; height: auto; } #berg { border: 0; } }

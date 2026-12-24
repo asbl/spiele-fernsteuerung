@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install pytest
-      - run: python -m pytest -q mathematik/klasse-05/spiele-fernsteuerung/test_plugin.py mathematik/klasse-05/spiele-fernsteuerung/tests.py
+      - run: python -m pytest -q mathematik/klasse-05/spiele-fernsteuerung/test_plugin.py mathematik/klasse-05/spiele-fernsteuerung/test_gipfel.py mathematik/klasse-05/spiele-fernsteuerung/tests.py
       - name: Dienst-Image bauen und Import prüfen
         run: |
           docker build -f mathematik/klasse-05/spiele-fernsteuerung/deploy/Dockerfile -t spiele-fernsteuerung:ci mathematik/klasse-05

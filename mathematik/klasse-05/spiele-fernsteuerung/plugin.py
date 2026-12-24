@@ -127,14 +127,19 @@ def launch_antwort(basis_url, ticket, ttl=TICKET_TTL_S):
     }
 
 
-def _qr_code(url):
-    if not url:
-        return ""
+def qr_uri(url):
+    """QR-Code als data:-Adresse; leer ohne das Zusatzpaket segno (lokaler Betrieb)."""
     try:
         import segno
     except ImportError:
-        return ""  # Lokaler Betrieb ohne Zusatzpakete behält den Pad-Link.
-    uri = segno.make_qr(url).svg_data_uri(scale=5, xmldecl=False)
+        return ""
+    return segno.make_qr(url).svg_data_uri(scale=5, xmldecl=False)
+
+
+def _qr_code(url):
+    uri = qr_uri(url) if url else ""
+    if not uri:
+        return ""
     return '<img alt="QR-Code zum Beitritt" src="%s">' % html.escape(uri, quote=True)
 
 

@@ -15,6 +15,7 @@ Die Pfade entsprechen bewusst dem bisherigen Unterrichtsbaum. Dadurch bleiben Se
 
 ```sh
 python3 -m pytest \
+  mathematik/klasse-05/spiele-fernsteuerung/test_gipfel.py \
   mathematik/klasse-05/spiele-fernsteuerung/test_plugin.py \
   mathematik/klasse-05/spiele-fernsteuerung/tests.py
 ```
@@ -33,4 +34,5 @@ Das zugehörige In-Process-Classroom-Plugin liegt im Repository `classroom-live-
 
 ## Lizenz
 
-Der Dienstcode steht unter der MIT-Lizenz in [`LICENSE`](LICENSE).
+Der Dienstcode steht unter der MIT-Lizenz in [`LICENSE`](LICENSE). Ausgenommen sind die Kopien aus
+`classroom_core` und `classroom_frontend` (Apache-2.0), siehe `spiele-fernsteuerung/gipfel.md`.

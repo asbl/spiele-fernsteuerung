@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gemeinsam zum Gipfel</title>
+<link rel="stylesheet" href="s/classroom-test.css">
+<link rel="stylesheet" href="s/gipfel.css">
+<link rel="icon" href="data:,">
+</head>
+<body class="gipfel beamer">
+<header><h1 id="titel">Gemeinsam zum Gipfel</h1><p id="stand"></p><p id="beitritt"></p></header>
+<main id="buehne" aria-live="polite"><p>Verbindung wird aufgebaut …</p></main>
+<aside id="berg" aria-label="Höhe am Berg"></aside>
+<footer><span id="eingaben"></span><span id="knoepfe"></span><p id="fehler" role="alert"></p>
+<span class="rechts" id="nebenbei"></span></footer>
+<script src="s/fern-client.js"></script>
+<script src="s/classroom-test.js"></script>
+<script>
+(function () {
+  'use strict';
+  const {el, markup, grafiken} = ClassroomTest.darstellung, $ = id => document.getElementById(id);
+  const raum = Fern.raum(), FARBEN = ['#1565c0', '#a43d00', '#2e7d32', '#6a1b9a'];
+  let server, z = null, gezeichnet = '', qr = '';
+
+  async function steuern(aktion, daten) {
+    $('fehler').textContent = '';
+    for (const b of document.querySelectorAll('footer button, #start button')) b.disabled = true;
+    const antwort = await Fern.post(server, '/api/gipfel/control', {raum, aktion, stand: z.stand, ...daten});
+    const j = antwort ? await antwort.json().catch(() => null) : null;
+    if (!j?.ok) $('fehler').textContent = j?.fehler || 'Keine Verbindung zum Spieledienst.';
+    for (const b of document.querySelectorAll('footer button, #start button')) b.disabled = false;
+  }
+  const knopf = (text, aktion, haupt, daten) => el('button', {type: 'button', class: haupt ? 'haupt' : null,
+    onclick: () => steuern(aktion, daten?.())}, text);
+
+  /** `kurz`: Das Antwortbild folgt darunter und nennt die Optionen selbst. */
+  function aufgabe(a, kurz) {
+    const node = el('div', {class: 'aufgabe' + (a.grafik ? ' mit-bild' : '')}, el('p', {}, markup(a.text)));
+    if (a.code) node.append(el('pre', {}, a.code));
+    if (a.grafik) node.append(grafiken[a.grafik.art](a.grafik));
+    const felder = (a.felder || []).map(f => `${f.vor} … ${f.nach}`);
+    if (kurz && felder.length > 1) node.append(el('p', {class: 'klein'}, markup(felder.join(' | '))));
+    else if (felder.length) node.append(el('div', {}, ...felder.map(f => el('p', {}, markup(f)))));
+    if (a.optionen && !kurz) node.append(el('ol', {class: 'optionen'}, ...a.optionen.map(o => el('li', {}, markup(o)))));
+    if (a.zeilen) node.append(el('p', {class: 'klein'}, a.kategorien.join(' oder ') + '?'), el('ol', {}, ...a.zeilen.map(o => el('li', {}, markup(o)))));
+    return node;
+  }
+
+  function bild(zeilen, auswahl) {
+    const max = Math.max(1, ...zeilen.map(x => x.anzahl));
+    return el('div', {class: 'balken', role: 'group', 'aria-label': 'Antworten der Klasse'}, ...zeilen.flatMap((x, i) => [
+      el('span', {}, auswahl ? String.fromCharCode(65 + i) + ') ' : '', markup(x.text)),
+      el('div', {style: `width:${100 * x.anzahl / max}%`}), el('span', {}, String(x.anzahl))]));
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function svg(name, attrs, ...kinder) {
+    const node = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    node.append(...kinder);
+    return node;
+  }
+  /** Weg am Hang als Anteil 0 bis 1. */
+  const WEG = [[95, 375], [190, 335], [100, 275], [185, 225], [140, 165], [150, 62]];
+  function ort(anteil) {
+    const t = Math.max(0, Math.min(1, anteil)) * (WEG.length - 1), i = Math.min(WEG.length - 2, Math.floor(t)), r = t - i;
+    return [0, 1].map(k => WEG[i][k] + (WEG[i + 1][k] - WEG[i][k]) * r);
+  }
+  let figuren = [];
+  const links = i => z.teams.length > 1 && i % 2 === 0;    // Teams stehen links und rechts vom Weg
+  function berg() {
+    if (figuren.length !== z.teams.length) {
+      figuren = z.teams.map((team, i) => svg('g', {class: 'figur'}, svg('circle', {r: 11, fill: FARBEN[i], stroke: '#fff', 'stroke-width': 2}),
+        svg('text', {x: links(i) ? -16 : 16, y: 5, 'text-anchor': links(i) ? 'end' : 'start', fill: '#17191d', stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke'})));
+      $('berg').replaceChildren(svg('svg', {viewBox: '0 0 300 400', role: 'img', 'aria-label': 'Berg mit Gipfel'},
+        svg('path', {d: 'M0 392 L95 175 L120 195 L150 60 L195 180 L215 160 L300 392 Z', fill: '#aab4c3'}),
+        svg('path', {d: 'M150 60 L133 137 L150 122 L163 138 L178 134 Z', fill: '#fff'}),
+        svg('polyline', {points: WEG.map(p => p.join()).join(' '), fill: 'none', stroke: '#5c6169', 'stroke-width': 2, 'stroke-dasharray': '3 6'}),
+        svg('path', {d: 'M150 60 V28 L174 37 L150 46', fill: '#a1140f', stroke: '#17191d', 'stroke-width': 2}),
+        svg('text', {id: 'gipfelhoehe', x: 182, y: 42}), ...figuren));
+    }
+    document.getElementById('gipfelhoehe').textContent = z.ziel + ' m';
+    z.teams.forEach((team, i) => {
+      const [x, y] = ort(team.hoehe / z.ziel);
+      figuren[i].style.transform = `translate(${x + (z.teams.length > 1 ? (links(i) ? -12 : 12) : 0)}px, ${y + (i >> 1) * 24}px)`;
+      figuren[i].lastChild.textContent = (team.name ? team.name + ' ' : '') + team.hoehe + ' m';
+    });
+  }
+
+  function lobby() {
+    const zahl = (name, wert, min, max) => el('input', {type: 'number', name, value: wert, min, max, required: true});
+    const wahl = (name, ...optionen) => el('select', {name}, ...optionen.map(([w, t]) => el('option', {value: w}, t)));
+    const klasse = el('label', {class: 'versteckt'}, 'Zahl der Whiteboards', zahl('klasse', 25, 1, 100));
+    const form = el('form', {id: 'start'},
+      el('label', {}, 'Antworten', wahl('modus', ['handys', 'mit Handys'], ['whiteboard', 'mit Mini-Whiteboards'])), klasse,
+      el('label', {}, 'Spielform', wahl('teams', [1, 'alle gemeinsam'], [2, '2 Teams'], [3, '3 Teams'], [4, '4 Teams'])),
+      el('label', {}, 'Aufgaben', zahl('umfang', z.anzahl, 1, z.anzahl)), el('div', {}, el('button', {class: 'haupt'}, 'Aufstieg beginnen')));
+    form.modus.onchange = () => {
+      klasse.classList.toggle('versteckt', form.modus.value !== 'whiteboard');
+      $('mitmachen').classList.toggle('versteckt', form.modus.value === 'whiteboard');
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      steuern('start', {modus: form.modus.value, teams: +form.teams.value, umfang: +form.umfang.value,
+        klasse: form.modus.value === 'whiteboard' ? +form.klasse.value : 0});
+    };
+    return [el('div', {id: 'mitmachen'}, qr ? el('img', {src: qr, alt: 'QR-Code zum Mitmachen', class: 'qr'}) : null,
+      el('div', {}, el('p', {}, qr ? 'Scannt den QR-Code oder gebt im Classroom unter „Live-Spiele“ diesen Code ein:' : 'Gebt im Classroom unter „Live-Spiele“ diesen Code ein:'),
+      el('p', {class: 'code'}, z.beitritt_code), el('p', {class: 'klein'}, 'Raum ' + z.raum + ' · Spiel „Gemeinsam zum Gipfel“ · bitte ein Pseudonym wählen'),
+      el('p', {id: 'verbunden'}))), form];
+  }
+
+  function handzeichen() {
+    // Je Team: wie viele Whiteboards stimmen, wie viele waren es.
+    const n = z.teams.length, je = Math.max(1, Math.round(z.klasse / n));
+    $('eingaben').replaceChildren(...z.teams.map(team => el('label', {}, (team.name || 'Richtig') + ': ',
+      el('input', {type: 'number', min: 0, max: 100, 'data-richtig': true, 'aria-label': (team.name || '') + ' richtig'}), ' von ',
+      el('input', {type: 'number', min: 0, max: 100, value: je, 'aria-label': (team.name || '') + ' Whiteboards'}), ' ')));
+  }
+  const werte = () => ({werte: [...$('eingaben').children].map(l => [...l.querySelectorAll('input')].map(i => i.value === '' ? null : +i.value))});
+
+  function zeichne() {
+    const teile = [], knoepfe = [], neben = [], a = z.aufgabe, hoehen = {frage: 1, bild: 1, aufloesung: 1}[z.phase];
+    if (hoehen) neben.push(z.phase !== 'aufloesung' ? knopf('Überspringen', 'ueberspringen') : '', knopf('Spiel beenden', 'ende'));
+    $('eingaben').replaceChildren();
+    if (z.phase === 'lobby') teile.push(el('div', {class: 'lobby'}, ...lobby()));
+    if (a) teile.push(el('h2', {}, `Aufgabe ${z.nr + 1} von ${z.anzahl}: `, markup(a.titel)), aufgabe(a, !!z.bild));
+    if (z.phase === 'frage') {
+      if (z.runde === 2) teile.push(el('p', {}, el('b', {}, 'Überzeugt euch gegenseitig!'), ' Erklärt eurem Nachbarn, wie ihr gerechnet habt. Danach antwortet ihr noch einmal.'));
+      if (z.modus === 'handys') teile.push(el('p', {id: 'zaehler', class: 'klein'}));
+      else { teile.push(el('p', {class: 'klein'}, 'Rechnet auf dem Whiteboard und haltet es auf Kommando hoch.')); handzeichen(); }
+      knoepfe.push(knopf(z.modus === 'handys' ? 'Antworten zeigen' : 'Eintragen', 'zeigen', true, z.modus === 'handys' ? null : werte));
+    }
+    if (z.bild) teile.push(bild(z.bild, a.typ === 'auswahl'));
+    if (z.phase === 'bild') {
+      const reden = z.empfehlung === 'gespraech';
+      if (z.modus === 'whiteboard') teile.push(el('p', {class: 'klein'}, 'Antworten sind eingetragen.'));
+      if (z.runde === 1) knoepfe.push(knopf('Mit dem Nachbarn besprechen', 'nochmal', reden));
+      knoepfe.push(knopf('Auflösen', 'aufloesen', !reden));
+    }
+    if (z.phase === 'aufloesung') {
+      teile.push(el('div', {class: 'loesung'}, ...z.loesung.map(t => el('div', {}, markup(t)))));
+      if (z.erklaerung) teile.push(el('p', {class: 'klein'}, markup(z.erklaerung)));
+      teile.push(...z.teams.map((team, i) => el('p', {}, el('b', {}, (team.name ? team.name + ': ' : '') + `+${z.meter[i]} m`),
+        z.bonus[i] ? ` und +${z.bonus[i]} m nach dem Gespräch` : '')));
+      knoepfe.push(knopf(z.nr + 1 < z.anzahl ? 'Weiter' : 'Zum Rückblick', 'weiter', true));
+    }
+    if (z.phase === 'ende') {
+      const oben = z.teams.filter(team => team.hoehe >= z.ziel);
+      teile.push(el('div', {class: 'aufgabe'}, el('p', {}, el('b', {}, !z.gespielt ? 'Bis zum nächsten Mal!' : oben.length === z.teams.length ? 'Ihr seid auf dem Gipfel!'
+        : oben.length ? 'Auf dem Gipfel: ' + oben.map(team => team.name).join(' und ') : 'Guter Aufstieg! Beim nächsten Mal geht es weiter.'))),
+        ...z.teams.map(team => el('p', {}, (team.name ? team.name + ': ' : '') + `${team.hoehe} m`)), el('p', {class: 'klein'}, `Der Gipfel lag bei ${z.ziel} m.`));
+      if (z.schwer.length) teile.push(el('h2', {}, 'Das üben wir noch'), el('ul', {}, ...z.schwer.map(s => el('li', {}, markup(s.titel), ` (${s.quote} % richtig)`))));
+      knoepfe.push(knopf('Noch einmal spielen', 'neustart', true));
+    }
+    $('buehne').replaceChildren(...teile);
+    $('knoepfe').replaceChildren(...knoepfe);
+    $('nebenbei').replaceChildren(...neben);
+    $('fehler').textContent = '';
+    ($('eingaben').querySelector('input') || $('knoepfe').querySelector('.haupt'))?.focus({preventScroll: true});
+  }
+
+  function zeige(neu) {
+    z = neu;
+    // Nur bei einem neuen Schritt neu zeichnen, sonst verlören Eingaben ihren Fokus.
+    const schritt = z.titel + '/' + z.stand;
+    if (schritt !== gezeichnet) { gezeichnet = schritt; zeichne(); }
+    $('titel').textContent = z.titel;
+    const handys = z.modus === 'handys';
+    $('stand').textContent = z.phase === 'lobby' ? '' : handys ? `${z.verbunden} Handys` : 'Mini-Whiteboards';
+    $('beitritt').textContent = z.phase !== 'lobby' && handys ? 'Beitrittscode ' + z.beitritt_code : '';
+    if ($('verbunden')) $('verbunden').textContent = z.verbunden === 1 ? '1 Handy ist dabei.' : z.verbunden + ' Handys sind dabei.';
+    if ($('zaehler')) $('zaehler').textContent = z.runde === 1 ? `${z.beantwortet} von ${z.verbunden} haben geantwortet` : 'Wer seine Antwort ändern möchte, tippt sie neu ein.';
+    berg();
+  }
+
+  (async () => {
+    server = await Fern.serverFinden();
+    if (!server || !await Fern.adminSession(server)) { $('buehne').textContent = 'Bitte das Spiel aus dem Classroom neu starten.'; return; }
+    qr = (await Fern.get(server, Fern.path('/api/gipfel/qr', {raum})))?.qr || '';
+    const quelle = new EventSource(Fern.eventUrl(server, '/api/gipfel/events', {raum, rolle: 'bildschirm'}));
+    quelle.onmessage = event => { $('fehler').textContent = ''; zeige(JSON.parse(event.data)); };
+    quelle.onerror = () => { $('fehler').textContent = quelle.readyState === 2
+      ? 'Der Raum ist abgelaufen. Bitte das Spiel aus dem Classroom neu starten.' : 'Verbindung unterbrochen, neuer Versuch …'; };
+  })();
+})();
+</script>
+</body>
+</html>
