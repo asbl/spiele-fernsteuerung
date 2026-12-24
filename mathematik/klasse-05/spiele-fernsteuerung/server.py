@@ -1630,8 +1630,13 @@ def lokale_ips():
     return sorted(ips)
 
 
+class Server(ThreadingHTTPServer):
+    # Voreinstellung sind 5 wartende Verbindungen: Tippt eine Klasse gleichzeitig, gingen Antworten verloren.
+    request_queue_size = 128
+
+
 def make_server(port):
-    return ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    return Server(("0.0.0.0", port), Handler)
 
 
 def main():

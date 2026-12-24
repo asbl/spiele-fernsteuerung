@@ -315,6 +315,21 @@ def test_dreissig_handys(port):
         assert "k5" not in server.gipfel_spiele and "k5" not in server.raum_rechte
 
 
+def test_eine_ganze_klasse_tippt_gleichzeitig():
+    """Verbindungen warten, solange der Server beschäftigt ist, statt abgewiesen zu werden."""
+    import socket
+    srv = server.make_server(0)                              # nimmt noch nichts an
+    offen = []
+    try:
+        for _ in range(60):
+            s = socket.create_connection(("127.0.0.1", srv.server_port), timeout=.5)
+            offen.append(s)
+    finally:
+        for s in offen:
+            s.close()
+        srv.server_close()
+
+
 def test_legacy_broker_reserviert_mit_aufgaben(port):
     body = {"raum": "k5", "owner": "o1", "legacy": True, "kopfuebung": {"titel": "T"}}
     kopf = {"X-Code": server.CODE, "X-Admin": server.ADMIN}
