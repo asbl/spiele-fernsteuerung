@@ -13,6 +13,13 @@ COPY spiele-fernsteuerung/server.py \
      spiele-fernsteuerung/quiz.html \
      spiele-fernsteuerung/pad.html \
      spiele-fernsteuerung/fern-client.js \
+     spiele-fernsteuerung/gipfel.py \
+     spiele-fernsteuerung/antwortvergleich.py \
+     spiele-fernsteuerung/gipfel.html \
+     spiele-fernsteuerung/gipfel-pad.html \
+     spiele-fernsteuerung/gipfel.css \
+     spiele-fernsteuerung/classroom-test.js \
+     spiele-fernsteuerung/classroom-test.css \
      ./spiele-fernsteuerung/
 COPY potenzen/besondere-zahlen-spiele/bingo.html \
      potenzen/besondere-zahlen-spiele/wer-bin-ich.html \

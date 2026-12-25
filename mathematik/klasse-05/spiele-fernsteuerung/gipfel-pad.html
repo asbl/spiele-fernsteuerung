@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gemeinsam zum Gipfel</title>
+<link rel="stylesheet" href="s/classroom-test.css">
+<link rel="stylesheet" href="s/gipfel.css">
+<link rel="icon" href="data:,">
+</head>
+<body class="gipfel pad">
+<header id="kopf" class="versteckt"><span id="wer"></span><span id="stand"></span></header>
+<main>
+  <form id="anmelden">
+    <h1>Gemeinsam zum Gipfel</h1>
+    <label>Pseudonym, kein echter Name<input id="name" maxlength="24" autocomplete="off" required></label>
+    <label>Beitrittscode<input id="code" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="off" required></label>
+    <button class="haupt">Mitmachen</button>
+  </form>
+  <div id="spiel" class="versteckt" aria-live="polite"></div>
+  <p id="fehler" role="alert"></p>
+</main>
+<script src="s/fern-client.js"></script>
+<script src="s/classroom-test.js"></script>
+<script>
+(function () {
+  'use strict';
+  const {el, markup, grafiken, typen} = ClassroomTest.darstellung, $ = id => document.getElementById(id);
+  const raum = Fern.raum(), KEY = 'gipfel-pid:' + raum;
+  let server, pid = '', name = '', quelle = null, gezeichnet = '';
+  const lesen = () => { try { return sessionStorage.getItem(KEY) || ''; } catch { return ''; } };
+  const merken = wert => { try { sessionStorage.setItem(KEY, wert); } catch { /* nur Komfort */ } };
+
+  async function post(pfad, daten) {
+    const antwort = await Fern.post(server, pfad, {raum, ...daten});
+    return (antwort && await antwort.json().catch(() => null)) || {ok: false, fehler: 'Keine Verbindung. Versuche es noch einmal.'};
+  }
+
+  function formular(z) {
+    const a = z.aufgabe, teil = typen[a.typ](a, 'antwort');
+    const knopf = el('button', {class: 'haupt'}, 'Antwort abgeben'), hinweis = el('p', {role: 'status'});
+    const form = el('form', {class: 'kt'}, el('p', {class: 'kt-text'}, markup(a.text)), a.code ? el('pre', {}, a.code) : null,
+      a.grafik ? grafiken[a.grafik.art](a.grafik) : null, teil.node, hinweis, knopf);
+    if (z.du.antwort) hinweis.textContent = 'Du hast schon geantwortet. Du kannst deine Antwort noch ändern.';
+    form.oninput = () => { hinweis.textContent = ''; };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      knopf.disabled = true;
+      const j = await post('/api/gipfel/antwort', {pid, nr: z.nr, runde: z.runde, antwort: teil.antwort()});
+      knopf.disabled = false;
+      hinweis.textContent = j.ok ? 'Abgegeben ✓ Du kannst deine Antwort noch ändern.' : j.fehler;
+      if (j.ok) { document.activeElement?.blur(); form.querySelector('.kt-block')?.remove(); }
+    };
+    return form;
+  }
+
+  function aufloesung(z) {
+    const du = z.du, teile = [];
+    if (!du.antwort) teile.push(el('p', {class: 'gross'}, 'Diesmal ohne Antwort von dir.'));
+    else {
+      const ok = du.felder.filter(Boolean).length, n = du.felder.length;
+      teile.push(el('p', {class: 'gross'}, ok === n ? '✓ Richtig!' : n > 1 && ok ? `${ok} von ${n} richtig` : 'Noch nicht richtig'));
+      if (du.hinweis) teile.push(el('p', {}, markup(du.hinweis)));
+    }
+    teile.push(el('p', {}, el('b', {}, 'Lösung:')), el('ul', {}, ...z.loesung.map(t => el('li', {}, markup(t)))));
+    if (z.erklaerung) teile.push(el('p', {}, markup(z.erklaerung)));
+    return teile;
+  }
+
+  function zeige(z) {
+    if (!z.du) { quelle.close(); abgemeldet('Bitte melde dich neu an.'); return; }
+    $('wer').textContent = z.du.name + (z.du.team ? ' · Team ' + z.du.team : '');
+    $('stand').textContent = z.phase === 'lobby' || z.phase === 'ende' ? '' : `Aufgabe ${z.nr + 1} von ${z.anzahl}`;
+    const schritt = z.titel + '/' + z.stand;
+    if (schritt === gezeichnet) return;      // laufende Eingaben nicht überschreiben
+    gezeichnet = schritt;
+    const text = t => [el('p', {class: 'gross'}, t)];
+    const inhalt = z.modus === 'whiteboard' && z.phase !== 'lobby' ? text('Diesmal spielt ihr mit Whiteboards. Leg das Handy weg.')
+      : z.phase === 'lobby' ? text('Du bist dabei. Gleich geht es los.')
+      : z.phase === 'frage' ? [z.runde === 2 ? el('p', {}, el('b', {}, 'Besprich dich mit deinem Nachbarn.'), ' Antworte danach noch einmal.') : '', formular(z)]
+      : z.phase === 'bild' ? text('Schau nach vorn. Was denkst du über die Antworten?')
+      : z.phase === 'aufloesung' ? aufloesung(z)
+      : text('Geschafft! Danke fürs Mitmachen.');
+    $('spiel').replaceChildren(...inhalt);
+    scrollTo(0, 0);
+  }
+
+  function abgemeldet(text) {
+    gezeichnet = '';
+    $('spiel').classList.add('versteckt');
+    $('kopf').classList.add('versteckt');
+    $('anmelden').classList.remove('versteckt');
+    $('fehler').textContent = text;
+  }
+
+  async function anmelden() {
+    const j = await post('/api/gipfel/hallo', {name, pid: lesen()});
+    if (!j.ok) { $('fehler').textContent = j.fehler; return; }
+    pid = j.pid;
+    merken(pid);
+    $('fehler').textContent = '';
+    $('anmelden').classList.add('versteckt');
+    for (const id of ['spiel', 'kopf']) $(id).classList.remove('versteckt');
+    quelle?.close();
+    quelle = new EventSource(Fern.eventUrl(server, '/api/gipfel/events', {raum, pid}));
+    quelle.onmessage = event => { $('fehler').textContent = ''; zeige(JSON.parse(event.data)); };
+    quelle.onerror = () => {
+      if (quelle.readyState === 2) abgemeldet('Die Verbindung ist beendet. Melde dich neu an.');
+      else $('fehler').textContent = 'Verbindung unterbrochen, neuer Versuch …';
+    };
+  }
+
+  $('code').value = Fern.code;
+  $('anmelden').onsubmit = async event => {
+    event.preventDefault();
+    name = $('name').value.trim();
+    Fern.setCode($('code').value);
+    server ||= await Fern.serverFinden();
+    if (server) anmelden();
+    else $('fehler').textContent = 'Keine Verbindung. Versuche es noch einmal.';
+  };
+  Fern.serverFinden().then(s => { server = s; });
+})();
+</script>
+</body>
+</html>

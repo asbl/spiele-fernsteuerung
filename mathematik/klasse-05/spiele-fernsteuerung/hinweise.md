@@ -83,6 +83,7 @@ nur als Kompatibilitätsfall möglich; online ist Query-Admin ausdrücklich deak
 | `fragen.json` | Quizfragen und Abenteuer-Graph; wird nicht öffentlich ausgeliefert |
 | `fern-client.js` | gemeinsame Backend-, Admin-, SSE-, pid- und Controller-Logik |
 | `erzeugen.py` | injiziert `fern-client.js` in Hub, Quiz, Pad und alle fünf Spiele |
+| `gipfel.py`, `gipfel.html`, `gipfel-pad.html` | Klassenspiel „Gemeinsam zum Gipfel“, siehe [gipfel.md](gipfel.md) |
 | `tests.py` | **59 automatisierte Tests** — `python3 tests.py` |
 | `deploy/` | reproduzierbares Container-/nginx-Deployment und externe Online-Prüfung |
 

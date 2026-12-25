@@ -42,6 +42,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
+import gipfel
 import plugin
 
 BASE = os.path.dirname(os.path.abspath(__file__))    # .../klasse-05/spiele-fernsteuerung
@@ -109,6 +110,9 @@ SPIELE = {
     "scoreboard": "potenzen/besondere-zahlen-spiele/turnier-scoreboard.html",
 }
 PUBLIC_FILES = PUBLIC_FILES.union(SPIELE.values())
+EIGENE_SPIELE = ("quiz", "gipfel")   # Zustand auf dem Server statt im Beamer-Browser
+# Ohne Code abrufbar: Programm und Gestaltung, keine Aufgaben.
+STATISCH = frozenset({"fern-client.js", "classroom-test.js", "classroom-test.css", "gipfel.css"})
 
 # welche Tasten ein Schueler-Pad pro Spiel senden darf (alles andere wird serverseitig abgelehnt)
 PAD_ERLAUBT = {
@@ -300,6 +304,8 @@ lock = threading.RLock()
 quiz = {}    # raum -> Zustand
 fern = {}    # (raum, spiel) -> {"zustand":, "spieler": {pid: {"name","last"}}, "clients": [...]}
 quiz_clients = []  # (queue, rolle, raum)
+gipfel_spiele = {}   # raum -> Zustand (gipfel.py)
+gipfel_clients = []  # (queue, rolle, raum, pid)
 raum_rechte = {}  # raum -> {"code", "owner", "legacy", "last_active"}
 
 
@@ -380,6 +386,46 @@ def qraum(raum):
         st["last_active"] = time.time()
         raum_rechte[raum]["last_active"] = st["last_active"]
         return st
+
+
+def verbindungen():
+    return len(quiz_clients) + len(gipfel_clients) + sum(len(s["clients"]) for s in fern.values())
+
+
+def gipfel_vorbereiten(raum, kopfuebung):
+    """Neue Kopfübung für den Raum. Verbundene Geräte bleiben angemeldet."""
+    with lock:
+        alt = gipfel_spiele.get(raum)
+        st = gipfel_spiele[raum] = gipfel.neu(kopfuebung, alt["spieler"] if alt else None)
+        st["stand"] = alt["stand"] + 1 if alt else 0
+        raum_rechte[raum]["last_active"] = st["last_active"]
+        gipfel_broadcast(raum)
+
+
+def gipfel_raum(raum):
+    with lock:
+        st = gipfel_spiele.get(raum)
+        if raum not in raum_rechte or st is None:
+            raise EingabeFehler("In diesem Raum läuft keine Kopfübung")
+        st["last_active"] = raum_rechte[raum]["last_active"] = time.time()
+        return st
+
+
+def gipfel_zustand(st, raum, rolle, pid=None):
+    verbunden = len({p for _q, _r, r, p in gipfel_clients if r == raum and p in st["spieler"]})
+    s = gipfel.zustand(st, rolle, pid, verbunden)
+    s["raum"] = raum
+    if rolle == "bildschirm":
+        s["beitritt_code"] = raum_rechte[raum]["code"]
+    return s
+
+
+def gipfel_broadcast(raum):
+    with lock:
+        st = gipfel_spiele.get(raum)
+        for q, rolle, r, pid in list(gipfel_clients):
+            if st and r == raum:
+                queue_event(q, gipfel_zustand(st, raum, rolle, pid))
 
 
 def fern_schluessel(raum, spiel):
@@ -729,13 +775,22 @@ def ablauf_pruefen(jetzt):
                     and not any(r == raum for _q, _rolle, r in quiz_clients)):
                 del quiz[raum]  # Raum-TTL löscht Namen, Punkte und Verlauf vollständig
                 geaendert.discard(raum)
+        for raum, st in list(gipfel_spiele.items()):
+            da = {pid for _q, _rolle, r, pid in gipfel_clients if r == raum}
+            weg = [p for p, v in st["spieler"].items() if p not in da and v["last"] < grenze]
+            if st["phase"] == "lobby" and weg:
+                for pid in weg:
+                    del st["spieler"][pid]
+                gipfel_broadcast(raum)
+            if st["last_active"] < jetzt - RAUM_TTL_S and not any(r == raum for _q, _rolle, r, _p in gipfel_clients):
+                del gipfel_spiele[raum]
         for key, s in list(fern.items()):
             for pid in [p for p, v in s["spieler"].items() if v["last"] < grenze]:
                 del s["spieler"][pid]
             if s["last_active"] < jetzt - RAUM_TTL_S and not s["clients"]:
                 del fern[key]
         for raum, rechte in list(raum_rechte.items()):
-            if (raum not in quiz and not any(r == raum for r, _spiel in fern)
+            if (raum not in quiz and raum not in gipfel_spiele and not any(r == raum for r, _spiel in fern)
                     and rechte["last_active"] < jetzt - RAUM_TTL_S):
                 del raum_rechte[raum]
         for ip, eintrag in list(_failed.items()):
@@ -996,6 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             reserviert = len(raum_rechte)
             aktiv = (sum(1 for st in quiz.values() if teilnehmer(st))
+                     + sum(1 for st in gipfel_spiele.values() if st["spieler"])
                      + sum(1 for s in fern.values() if s.get("spieler")))
         return self._json(plugin.status_daten(PLUGIN_NAME, str(API_VERSION), reserviert, aktiv,
                                               sorted(SPIELE)))
@@ -1013,8 +1069,8 @@ class Handler(BaseHTTPRequestHandler):
             # Lehrer-Links nutzen den globalen Code (wie der bisherige Broker),
             # Schüler-Pads den sechsstelligen Raumcode.
             lehrer_query = {"code": CODE, "raum": raum, "owner": daten["owner"]}
-            if spiel == "quiz":
-                beamer = BASE_PATH + "/quiz?" + urlencode(lehrer_query)
+            if spiel in EIGENE_SPIELE:
+                beamer = BASE_PATH + "/" + spiel + "?" + urlencode(lehrer_query)
                 if eintrag.get("kandidat"):
                     beamer += "&kandidat=1"
             else:
@@ -1054,10 +1110,16 @@ class Handler(BaseHTTPRequestHandler):
         kandidat = optionen.get("kandidat") is True
         if not RAUM_RE.fullmatch(raum):
             return self._json({"ok": False, "fehler": "Raumname ungültig"}, 400)
-        if spiel != "quiz" and spiel not in SPIELE:
+        if spiel not in EIGENE_SPIELE and spiel not in SPIELE:
             return self._json({"ok": False, "fehler": "unbekanntes Spiel"}, 400)
         if modus not in ("gemeinsam", "gruppen"):
             return self._json({"ok": False, "fehler": "unbekannter Modus"}, 400)
+        kopfuebung = None
+        if spiel == "gipfel":
+            try:
+                kopfuebung = gipfel.pruefen(optionen.get("kopfuebung"))
+            except gipfel.SpielFehler as fehler:
+                return self._json({"ok": False, "fehler": str(fehler)}, 400)
         gruppen = 1
         if modus == "gruppen":
             try:
@@ -1076,6 +1138,9 @@ class Handler(BaseHTTPRequestHandler):
             reservierungen = [raum_reservieren(r, owner, legacy=legacy) for r in raeume]
         except (EingabeFehler, LimitError, RaumKonflikt) as fehler:
             return self._json({"ok": False, "fehler": str(fehler)}, 409)
+        if kopfuebung:
+            for r in raeume:
+                gipfel_vorbereiten(r, kopfuebung)
         ticket = TICKETS.minten({
             "owner": owner,
             "raeume": [{"raum": r, "code": res["code"], "spiel": spiel, "kandidat": kandidat}
@@ -1114,10 +1179,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "fehler": "zu viele Fehlversuche, bitte warten"}, 429)
         if path == "/pad":
             # Nur Basispfad, kein Code und kein Admin: Die APIs dahinter bleiben geschützt.
-            return self._datei(os.path.join(BASE, "pad.html"))
-        lehrer_get = (path in ("/", "/quiz", "/api/uebersicht")
+            return self._datei(os.path.join(BASE, "gipfel-pad.html" if params.get("spiel") == ["gipfel"] else "pad.html"))
+        if path.startswith("/s/") and path[3:] in STATISCH:
+            return self._datei(os.path.join(BASE, path[3:]))
+        lehrer_get = (path in ("/", "/quiz", "/gipfel", "/api/uebersicht")
                       or path.startswith(("/g/", "/f/")))
-        schueler_get = path in ("/api/quiz/state", "/api/quiz/events", "/api/fern/events")
+        schueler_get = path in ("/api/quiz/state", "/api/quiz/events", "/api/fern/events", "/api/gipfel/events")
         if lehrer_get or not schueler_get:
             if not self._code_ok(params, None):
                 return self._json({"ok": False, "fehler": "falscher oder fehlender Code"}, 403)
@@ -1134,6 +1201,28 @@ class Handler(BaseHTTPRequestHandler):
             if admin_ok:
                 admin_raum_sicherstellen(raum, self._owner_aus(params, None))
             return self._datei(os.path.join(BASE, "quiz.html"), admin=admin_ok, mit_code=True)
+        if path == "/gipfel":
+            if not self._admin_ok(params, None, raum=self._raum(params)):
+                return self._json({"ok": False, "fehler": "kein Admin"}, 403)
+            return self._datei(os.path.join(BASE, "gipfel.html"), admin=True, mit_code=True)
+        if path == "/api/gipfel/qr":
+            raum = self._raum(params)
+            if not self._admin_ok(params, None, raum=raum):
+                return self._json({"ok": False, "fehler": "kein Admin"}, 403)
+            basis = plugin.basis_aus_host(self.headers.get("Host", ""), PLUGIN_BASE_URL, BASE_PATH)
+            if not (PLUGIN_BASE_URL or COOKIE_SECURE):
+                basis = basis.replace("https://", "http://", 1)      # lokaler Betrieb ohne TLS
+            with lock:
+                gipfel_raum(raum)
+                code = raum_rechte[raum]["code"]
+            url = basis + "/pad?" + urlencode({"spiel": "gipfel", "code": code, "raum": raum})
+            return self._json({"ok": True, "url": url, "qr": plugin.qr_uri(url)})
+        if path == "/api/gipfel/events":
+            raum = self._raum(params)
+            rolle = "bildschirm" if params.get("rolle") == ["bildschirm"] else "pad"
+            if rolle == "bildschirm" and not self._admin_ok(params, None, raum=raum):
+                return self._json({"ok": False, "fehler": "kein Admin"}, 403)
+            return self._sse_gipfel(raum, rolle, params.get("pid", [None])[0])
         if path.startswith("/g/"):
             raum = self._raum(params)
             if not self._admin_ok(params, None, raum=raum):
@@ -1213,7 +1302,7 @@ class Handler(BaseHTTPRequestHandler):
     def _sse_quiz(self, raum, rolle, pid):
         q = queue.Queue(maxsize=SSE_QUEUE_MAX)
         with lock:
-            if len(quiz_clients) >= MAX_CLIENTS:
+            if verbindungen() >= MAX_CLIENTS:
                 raise LimitError("zu viele gleichzeitige Verbindungen")
             st = qraum(raum)
             quiz_clients.append((q, rolle, raum))
@@ -1226,10 +1315,31 @@ class Handler(BaseHTTPRequestHandler):
                 if (q, rolle, raum) in quiz_clients:
                     quiz_clients.remove((q, rolle, raum))
 
+    def _sse_gipfel(self, raum, rolle, pid):
+        q = queue.Queue(maxsize=SSE_QUEUE_MAX)
+        with lock:
+            if verbindungen() >= MAX_CLIENTS:
+                raise LimitError("zu viele gleichzeitige Verbindungen")
+            st = gipfel_raum(raum)
+            if rolle == "pad" and pid not in st["spieler"]:
+                raise EingabeFehler("nicht angemeldet")
+            client = (q, rolle, raum, pid)
+            gipfel_clients.append(client)
+            gipfel_broadcast(raum)
+        try:
+            self._sse_begin()
+            self._sse_loop(q)
+        finally:
+            with lock:
+                gipfel_clients.remove(client)
+                if raum in gipfel_spiele and pid in gipfel_spiele[raum]["spieler"]:
+                    gipfel_spiele[raum]["spieler"][pid]["last"] = time.time()
+                gipfel_broadcast(raum)
+
     def _sse_fern(self, raum, spiel, rolle):
         q = queue.Queue(maxsize=SSE_QUEUE_MAX)
         with lock:
-            if len(quiz_clients) + sum(len(s["clients"]) for s in fern.values()) >= MAX_CLIENTS:
+            if verbindungen() >= MAX_CLIENTS:
                 raise LimitError("zu viele gleichzeitige Verbindungen")
             s = fern_schluessel(raum, spiel)
             s["clients"].append((q, rolle))
@@ -1279,9 +1389,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "fehler": "zu viele Fehlversuche, bitte warten"}, 429)
         raum = self._raum(params, data)
         lehrer_post = path in ("/api/admin/session", "/api/raum/reservieren",
-                               "/api/quiz/control", "/api/fern/zustand")
+                               "/api/quiz/control", "/api/fern/zustand", "/api/gipfel/control")
         schueler_post = path in ("/api/quiz/hallo", "/api/quiz/answer", "/api/quiz/vote",
-                                 "/api/quiz/hilfe", "/api/fern/hallo", "/api/fern/taste")
+                                 "/api/quiz/hilfe", "/api/fern/hallo", "/api/fern/taste",
+                                 "/api/gipfel/hallo", "/api/gipfel/antwort")
         if lehrer_post or not schueler_post:
             if not self._code_ok(params, data):
                 return self._json({"ok": False, "fehler": "falscher oder fehlender Code"}, 403)
@@ -1297,10 +1408,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self._admin_ok(params, data, allow_query=False):
                 return self._json({"ok": False, "fehler": "kein Admin"}, 403)
             try:
+                kopfuebung = gipfel.pruefen(data["kopfuebung"]) if "kopfuebung" in data else None
                 rechte = raum_reservieren(raum, str(data.get("owner") or ""),
                                           legacy=data.get("legacy") is True)
+            except gipfel.SpielFehler as fehler:
+                return self._json({"ok": False, "fehler": str(fehler)}, 400)
             except RaumKonflikt as fehler:
                 return self._json({"ok": False, "fehler": str(fehler)}, 409)
+            if kopfuebung:
+                gipfel_vorbereiten(raum, kopfuebung)
             return self._json({"ok": True, "raum": raum, "code": rechte["code"],
                                "legacy": rechte["legacy"]})
 
@@ -1397,6 +1513,45 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "fehler": fehler}, 400)
             return self._json({"ok": True})
 
+        if path == "/api/gipfel/hallo":
+            name = str(data.get("name", "")).strip()[:24] or "Gast"
+            pid = str(data.get("pid", "")).strip()[:32]
+            with lock:
+                st = gipfel_raum(raum)
+                if pid not in st["spieler"]:
+                    # Tab geschlossen oder Handy neu gestartet: Ein Pseudonym ohne Verbindung darf zurückkehren.
+                    da = {p for _q, _r, r, p in gipfel_clients if r == raum}
+                    pid = next((p for p, v in st["spieler"].items()
+                                if p not in da and v["name"].casefold() == name.casefold()), pid)
+                fehler = anmelde_fehler(st["spieler"], name, pid)
+                if fehler:
+                    return self._json({"ok": False, "fehler": fehler}, 409)
+                if not PID_RE.fullmatch(pid) or pid not in st["spieler"]:
+                    if len(st["spieler"]) >= MAX_SPIELER:
+                        raise LimitError("Raum ist voll")
+                    pid = secrets.token_hex(16)
+                gipfel.beitreten(st, pid, name)
+            return self._json({"ok": True, "pid": pid})
+
+        if path in ("/api/gipfel/antwort", "/api/gipfel/control"):
+            steuerung = path.endswith("control")
+            if steuerung and not self._admin_ok(params, data, raum=raum):
+                return self._json({"ok": False, "fehler": "kein Admin"}, 403)
+            with lock:
+                st = gipfel_raum(raum)
+                pid = str(data.get("pid", ""))
+                if not steuerung and pid not in st["spieler"]:
+                    return self._json({"ok": False, "fehler": "nicht angemeldet"}, 403)
+                try:
+                    if steuerung:
+                        gipfel.steuern(st, str(data.get("aktion", "")), data)
+                    else:
+                        gipfel.antworten(st, pid, data.get("nr"), data.get("runde"), data.get("antwort"))
+                except gipfel.SpielFehler as fehler:
+                    return self._json({"ok": False, "fehler": str(fehler)}, 409)
+                gipfel_broadcast(raum)
+            return self._json({"ok": True})
+
         if path == "/api/fern/hallo":
             spiel = str(data.get("spiel", ""))[:40]
             if spiel not in SPIELE:
@@ -1475,8 +1630,13 @@ def lokale_ips():
     return sorted(ips)
 
 
+class Server(ThreadingHTTPServer):
+    # Voreinstellung sind 5 wartende Verbindungen: Tippt eine Klasse gleichzeitig, gingen Antworten verloren.
+    request_queue_size = 128
+
+
 def make_server(port):
-    return ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    return Server(("0.0.0.0", port), Handler)
 
 
 def main():
