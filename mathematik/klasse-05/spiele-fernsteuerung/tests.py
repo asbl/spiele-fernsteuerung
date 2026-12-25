@@ -493,6 +493,35 @@ class TestSicherheit(ApiBasis):
         self.assertEqual(status, 403)
         self.assertNotIn("set-cookie", hdrs)
 
+    def test_sitzung_enthaelt_kein_hauptgeheimnis_und_gilt_nur_fuer_eine_lehrkraft(self):
+        alt = server.REQUIRE_OWNER
+        try:
+            server.REQUIRE_OWNER = True
+            for owner in ("lk-a", "lk-b"):
+                server.raum_reservieren("raum-" + owner, owner)
+            status, _d, hdrs = self.req_raw("POST", "/api/admin/session", {}, admin=ADMIN, reservieren=False)
+            self.assertEqual(status, 400)       # online nie ohne Lehrkraft
+            status, _d, hdrs = self.req_raw("POST", "/api/admin/session", {"owner": "lk-a"}, admin=ADMIN,
+                                         reservieren=False)
+            self.assertEqual(status, 200)
+            cookie = hdrs["set-cookie"].split(";", 1)[0]
+            self.assertNotIn(ADMIN, cookie)
+
+            def steuern(raum, owner, cookie=cookie):
+                return self.req_raw("POST", "/api/quiz/control", {"action": "reset", "raum": raum, "owner": owner},
+                                    admin=None, cookie=cookie, reservieren=False)[0]
+            self.assertEqual(steuern("raum-lk-a", "lk-a"), 200)
+            self.assertEqual(steuern("raum-lk-b", "lk-b"), 403)      # fremde Owner-ID hilft nicht
+            self.assertEqual(steuern("raum-lk-a", "lk-a", "fern_admin=" + ADMIN), 403)
+            server.sitzungen[cookie.split("=", 1)[1]]["bis"] = time.time() - 1
+            self.assertEqual(steuern("raum-lk-a", "lk-a"), 403)
+        finally:
+            server.REQUIRE_OWNER = alt
+
+    def test_umlaute_im_header_sind_kein_serverfehler(self):
+        status, _d, _h = self.req_raw("POST", "/api/admin/session", {}, admin="f\xfcr")
+        self.assertEqual(status, 403)
+
     def test_cors_preflight(self):
         origin = "https://classroom.it-teaching.de"
         status, _d, hdrs = self.req_raw("OPTIONS", "/api/quiz/hallo", code=None, headers={
@@ -1165,6 +1194,12 @@ class TestZRateLimit(ApiBasis):
         # Audit 2, Befund 5: nach FEHL_MAX Fehlversuchen 429, auch fuer korrekten Code.
         # Vorherige Tests haben bereits ~2 Fehlversuche auf 127.0.0.1 gesammelt.
         falsch = "0000" if CODE != "0000" else "9999"
+        # Von einer Adresse mit zuletzt richtigem Code sind Tippfehler einer Klasse normal.
+        for _ in range(server.FEHL_MAX + 2):
+            self.assertEqual(self.req("GET", "/api/quiz/state", code=falsch)[0], 403)
+        self.assertEqual(self.req("GET", "/api/quiz/state")[0], 200)
+        server._bekannt.clear()
+        server._failed.clear()
         statuses = []
         for _ in range(12):
             status, _ = self.req("GET", "/api/quiz/state", code=falsch)

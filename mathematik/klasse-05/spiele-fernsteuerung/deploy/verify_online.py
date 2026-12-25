@@ -131,7 +131,7 @@ def main():
     status, _h, _d = json_req("POST", "/api/admin/session", {}, admin=False,
                               headers={"X-Admin": "falsch"})
     pruefe("Falsche Admin-Session abgelehnt", status == 403, status)
-    status, headers, _d = json_req("POST", "/api/admin/session", {}, admin=True)
+    status, headers, _d = json_req("POST", "/api/admin/session", {}, admin=True, owner=True)
     cookie_roh = headers.get("set-cookie", "")
     pruefe("Admin-Session mit Secure-Cookie", status == 200 and "HttpOnly" in cookie_roh
            and "Secure" in cookie_roh and "Path=/spiele" in cookie_roh, status)
