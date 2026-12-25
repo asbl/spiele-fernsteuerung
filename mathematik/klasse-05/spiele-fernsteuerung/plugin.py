@@ -63,7 +63,7 @@ def token_stimmt(header, erwartet):
     """Bearer-Token prüfen; ohne konfiguriertes Token ist die API zu."""
     if not erwartet or not header.startswith("Bearer "):
         return False
-    return hmac.compare_digest(header[7:].strip(), erwartet)
+    return hmac.compare_digest(header[7:].strip().encode("utf-8", "surrogatepass"), erwartet.encode("utf-8"))
 
 
 def owner_id(admin, user):

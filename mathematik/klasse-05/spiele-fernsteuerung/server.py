@@ -10,8 +10,9 @@ Sicherheit/Rollen (serverseitig durchgesetzt):
     nur fuer ausdrucklich als legacy freigegebene gemeinsame Raeume und Lehrerzugriffe.
   - Admin-Token (FERN_ADMIN oder zufällig): Lehrer-Seiten, Spiel-HTML mit Lösungen,
     Steuerung und Bildschirm-Rolle. Der Schülercode allein liefert niemals Admin-Rechte.
-    Der Client tauscht ein Token aus dem URL-Fragment per POST /api/admin/session in ein
-    HttpOnly-Cookie; Query-Admin ist nur für lokale Altlinks optional (FERN_ALLOW_QUERY_ADMIN).
+    Der Client tauscht ein Token aus dem URL-Fragment per POST /api/admin/session in eine
+    Sitzung (HttpOnly-Cookie, 8 Stunden, an eine Lehrkraft gebunden). Das Admin-Token selbst steht
+    nie in einem Cookie; Query-Admin ist nur für lokale Altlinks optional (FERN_ALLOW_QUERY_ADMIN).
   - Online-Betrieb: FERN_BASE_PATH (z. B. /spiele), FERN_TRUST_PROXY=1 mit nginx X-Real-IP,
     FERN_COOKIE_SECURE=1, FERN_ALLOW_QUERY_ADMIN=0, FERN_REQUIRE_OWNER=1 und
     FERN_ALLOWED_ORIGINS setzen.
@@ -69,9 +70,8 @@ if BASE_PATH and not BASE_PATH.startswith("/"):
 if not re.fullmatch(r"(/[A-Za-z0-9._-]+)*", BASE_PATH):
     raise ValueError("FERN_BASE_PATH ist ungueltig")
 PUBLIC_ENTRY = os.environ.get("FERN_PUBLIC_ENTRY", "").strip()
-if PUBLIC_ENTRY and (not PUBLIC_ENTRY.startswith("/") or PUBLIC_ENTRY.startswith("//")
-                     or re.search(r"[\r\n]", PUBLIC_ENTRY)):
-    raise ValueError("FERN_PUBLIC_ENTRY muss ein lokaler Pfad ohne Zeilenumbrueche sein")
+if PUBLIC_ENTRY and not re.fullmatch(r"(https://[A-Za-z0-9.-]+)?/(?!/)[^\s]*", PUBLIC_ENTRY):
+    raise ValueError("FERN_PUBLIC_ENTRY muss ein lokaler Pfad oder eine https-Adresse sein")
 TRUST_PROXY = _env_bool("FERN_TRUST_PROXY")
 COOKIE_SECURE = _env_bool("FERN_COOKIE_SECURE")
 ALLOW_QUERY_ADMIN = _env_bool("FERN_ALLOW_QUERY_ADMIN", True)  # Online: ausdrücklich 0
@@ -307,6 +307,28 @@ quiz_clients = []  # (queue, rolle, raum)
 gipfel_spiele = {}   # raum -> Zustand (gipfel.py)
 gipfel_clients = []  # (queue, rolle, raum, pid)
 raum_rechte = {}  # raum -> {"code", "owner", "legacy", "last_active"}
+
+
+SITZUNG_S = 8 * 3600
+sitzungen = {}  # Token aus dem Cookie -> {"owner", "bis"}
+
+
+def gleich(a, b):
+    """Vergleich in konstanter Zeit; Bytes, weil compare_digest Text mit Umlauten ablehnt."""
+    return secrets.compare_digest(str(a).encode("utf-8", "surrogatepass"), str(b).encode("utf-8"))
+
+
+def sitzung_anlegen(owner):
+    """Zufällige Sitzung einer Lehrkraft. Ohne Owner nur im lokalen Betrieb."""
+    jetzt = time.time()
+    with lock:
+        for token in [t for t, s in sitzungen.items() if s["bis"] <= jetzt]:
+            del sitzungen[token]
+        while len(sitzungen) >= 2000:
+            del sitzungen[min(sitzungen, key=lambda t: sitzungen[t]["bis"])]
+        token = secrets.token_urlsafe(32)
+        sitzungen[token] = {"owner": owner, "bis": jetzt + SITZUNG_S}
+    return token
 
 
 class EingabeFehler(Exception):
@@ -832,8 +854,24 @@ def timer_thread():
 # ---------------------------------------------------------------- HTTP-Handler
 
 FEHL_MAX = 10   # Fehlversuche (falscher Code) pro IP bevor gesperrt wird
+FEHL_MAX_BEKANNT = 60   # dasselbe für Adressen, von denen zuletzt ein Code stimmte (Schule hinter einer IP)
+BEKANNT_S = 30 * 86400
 SPERR_S = 60    # Sperrdauer in Sekunden
 _failed = {}    # ip -> [anzahl, letzte_zeit]
+_bekannt = {}   # ip -> letzte Anfrage mit richtigem Code
+
+
+def _begrenzen(eintraege, zeit):
+    """Speicher begrenzen: die ältesten Adressen zuerst vergessen."""
+    if len(eintraege) > 5000:
+        for ip in sorted(eintraege, key=lambda ip: zeit(eintraege[ip]))[:1000]:
+            eintraege.pop(ip, None)
+
+
+def _treffer(ip):
+    with lock:
+        _bekannt[ip] = time.time()
+        _begrenzen(_bekannt, lambda t: t)
 
 
 def _gesperrt(ip):
@@ -841,17 +879,19 @@ def _gesperrt(ip):
     if not e:
         return False
     if time.time() - e[1] > SPERR_S:
-        del _failed[ip]
+        _failed.pop(ip, None)
         return False
-    return e[0] >= FEHL_MAX
+    return e[0] >= (FEHL_MAX_BEKANNT if time.time() - _bekannt.get(ip, 0) < BEKANNT_S else FEHL_MAX)
 
 
 def _fehlversuch(ip):
-    e = _failed.setdefault(ip, [0, time.time()])
-    if time.time() - e[1] > SPERR_S:
-        e[0] = 0
-    e[0] += 1
-    e[1] = time.time()
+    with lock:
+        e = _failed.setdefault(ip, [0, time.time()])
+        if time.time() - e[1] > SPERR_S:
+            e[0] = 0
+        e[0] += 1
+        e[1] = time.time()
+        _begrenzen(_failed, lambda e: e[1])
 
 
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -928,14 +968,34 @@ class Handler(BaseHTTPRequestHandler):
         return str(params.get("code", [None])[0] or (data or {}).get("code")
                    or self.headers.get("X-Code") or "")
 
+    def _sitzung(self):
+        """Gültige Sitzung aus dem Cookie oder None."""
+        for teil in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = teil.strip().partition("=")
+            if k == "fern_admin":
+                with lock:
+                    s = sitzungen.get(v)
+                return s if s and s["bis"] > time.time() else None
+        return None
+
+    def _hauptzugang(self, params, data, allow_query=None):
+        """Das Admin-Token selbst: Header, Body oder (nur lokal) Query, nie ein Cookie."""
+        a = ((data or {}).get("admin") or self.headers.get("X-Admin") or "")
+        if not a and (ALLOW_QUERY_ADMIN if allow_query is None else allow_query):
+            a = params.get("admin", [None])[0] or ""
+        return bool(ADMIN) and gleich(a, ADMIN)
+
     def _owner_aus(self, params, data):
+        # Eine Sitzung handelt nur für ihre Lehrkraft, egal welche Owner-ID in der Adresse steht.
+        s = None if self._hauptzugang(params, data) else self._sitzung()
+        if s and s["owner"]:
+            return s["owner"]
         return str((data or {}).get("owner") or params.get("owner", [None])[0]
                    or self.headers.get("X-Owner") or "")
 
     def _code_ok(self, params, data):
-        ok = secrets.compare_digest(self._code_aus(params, data), CODE)
-        if not ok:
-            _fehlversuch(self._client_ip())
+        ok = gleich(self._code_aus(params, data), CODE)
+        (_treffer if ok else _fehlversuch)(self._client_ip())
         return ok
 
     def _api_code_ok(self, params, data, raum):
@@ -943,36 +1003,25 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             rechte = raum_rechte.get(raum)
         schueler_ok = bool(rechte) and (
-            secrets.compare_digest(code, rechte["code"])
-            or (rechte["legacy"] and secrets.compare_digest(code, CODE)))
-        lehrer_ok = (secrets.compare_digest(code, CODE)
+            gleich(code, rechte["code"])
+            or (rechte["legacy"] and gleich(code, CODE)))
+        lehrer_ok = (gleich(code, CODE)
                      and self._admin_ok(params, data, raum=raum))
         ok = schueler_ok or lehrer_ok
-        if not ok:
-            _fehlversuch(self._client_ip())
+        (_treffer if ok else _fehlversuch)(self._client_ip())
         return ok
 
     def _admin_ok(self, params, data, allow_query=None, raum=None):
-        a = ((data or {}).get("admin") or self.headers.get("X-Admin") or "")
-        if not a:
-            for teil in (self.headers.get("Cookie") or "").split(";"):
-                k, _, v = teil.strip().partition("=")
-                if k == "fern_admin":
-                    a = v
-                    break
-        if not a and (ALLOW_QUERY_ADMIN if allow_query is None else allow_query):
-            a = params.get("admin", [None])[0] or ""
-        ok = bool(ADMIN) and secrets.compare_digest(str(a), ADMIN)
+        ok = self._hauptzugang(params, data, allow_query) or self._sitzung() is not None
         if ok and REQUIRE_OWNER and raum:
             with lock:
                 rechte = raum_rechte.get(raum)
-            ok = bool(rechte) and secrets.compare_digest(
-                self._owner_aus(params, data), rechte["owner"])
+            ok = bool(rechte) and gleich(self._owner_aus(params, data), rechte["owner"])
         return ok
 
-    def _admin_cookie(self):
-        teile = ["fern_admin=" + ADMIN, "Path=" + (BASE_PATH or "/"),
-                 "HttpOnly", "SameSite=Lax", "Max-Age=28800"]
+    def _admin_cookie(self, owner):
+        teile = ["fern_admin=" + sitzung_anlegen(owner), "Path=" + (BASE_PATH or "/"),
+                 "HttpOnly", "SameSite=Lax", "Max-Age=%d" % SITZUNG_S]
         if COOKIE_SECURE:
             teile.append("Secure")
         return "; ".join(teile)
@@ -1015,8 +1064,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", MIME.get(ext, "application/octet-stream"))
         self.send_header("Content-Length", str(len(body)))
-        if admin and ext == ".html":
-            self.send_header("Set-Cookie", self._admin_cookie())
+        if admin and ext == ".html" and not self._sitzung():
+            params = parse_qs(urlparse(self.path).query)
+            self.send_header("Set-Cookie", self._admin_cookie(self._owner_aus(params, None)))
         self._cors()
         self.end_headers()
         self.wfile.write(body)
@@ -1088,7 +1138,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Set-Cookie", self._admin_cookie())
+        self.send_header("Set-Cookie", self._admin_cookie(daten["owner"]))
         self.send_header("Cache-Control", "no-store")
         self._cors()
         self.end_headers()
@@ -1175,7 +1225,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._plugin_launch_einloesen(params)
         if path == "/" and not params.get("code") and PUBLIC_ENTRY:
             return self._redirect(PUBLIC_ENTRY)
-        if _gesperrt(self._client_ip()):
+        if _gesperrt(self._client_ip()) and not self._admin_ok(params, None):
             return self._json({"ok": False, "fehler": "zu viele Fehlversuche, bitte warten"}, 429)
         if path == "/pad":
             # Nur Basispfad, kein Code und kein Admin: Die APIs dahinter bleiben geschützt.
@@ -1385,7 +1435,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/plugin/api/v1/launch":
             # Plugin-Launch vor den Code-/Admin-Prüfungen: eigene Bearer-Auth.
             return self._plugin_launch_anfordern(data)
-        if _gesperrt(self._client_ip()):
+        if _gesperrt(self._client_ip()) and not self._admin_ok(params, data):
             return self._json({"ok": False, "fehler": "zu viele Fehlversuche, bitte warten"}, 429)
         raum = self._raum(params, data)
         lehrer_post = path in ("/api/admin/session", "/api/raum/reservieren",
@@ -1402,14 +1452,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/session":
             if not self._admin_ok(params, data, allow_query=False):
                 return self._json({"ok": False, "fehler": "kein Admin"}, 403)
-            return self._json({"ok": True}, extra_headers=[("Set-Cookie", self._admin_cookie())])
+            if self._sitzung() and not self._hauptzugang(params, data, False):
+                return self._json({"ok": True})     # läuft schon; die Dauer verlängert sich nicht
+            owner = self._owner_aus(params, data)
+            if REQUIRE_OWNER and not OWNER_RE.fullmatch(owner):
+                return self._json({"ok": False, "fehler": "Owner-ID fehlt"}, 400)
+            return self._json({"ok": True}, extra_headers=[("Set-Cookie", self._admin_cookie(owner))])
 
         if path == "/api/raum/reservieren":
             if not self._admin_ok(params, data, allow_query=False):
                 return self._json({"ok": False, "fehler": "kein Admin"}, 403)
             try:
                 kopfuebung = gipfel.pruefen(data["kopfuebung"]) if "kopfuebung" in data else None
-                rechte = raum_reservieren(raum, str(data.get("owner") or ""),
+                rechte = raum_reservieren(raum, self._owner_aus(params, data),
                                           legacy=data.get("legacy") is True)
             except gipfel.SpielFehler as fehler:
                 return self._json({"ok": False, "fehler": str(fehler)}, 400)
